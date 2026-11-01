@@ -16,8 +16,9 @@ one client plan product; the signed webhook at `/api/billing/webhook` controls a
 and earnings. The owner pays experts by hand from `/admin` after the 30-day hold and
 monthly cutoff. `/expertise` manages payout details, offers and earnings;
 `/client/{token}` binds checkout to the invited email. Lapsed experts keep client
-management and clients keep their own paid access. Purchases stay closed until the
-Paddle prices and the client plan product are configured. See [Varyz Expertise](https://varyzai.com/expertise).
+management and clients keep their own paid access. Purchases open only once the
+Paddle prices and the client plan product are configured; on cloud.varyzai.com both are
+set, so Cloud, Expertise and client plans are on sale. See [Varyz Expertise](https://varyzai.com/expertise).
 
 ## Access expiry (2026-10-16)
 

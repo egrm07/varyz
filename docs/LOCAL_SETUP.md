@@ -2,11 +2,11 @@
 
 **Find relevant earlier decisions in sources you choose, and use them in your current AI task. Local Varyz is free.**
 
-The prepared local-companion ZIP contains the Python package, corresponding source, consent-based installers and local Codex/Claude Code plugins. It does not require access to the private Git repository. Public downloads are not live yet: use only a release supplied by the publisher; no public package or download URL is promised.
+The prepared local-companion ZIP contains the Python package, corresponding source, consent-based installers and local Codex/Claude Code plugins. It does not require access to the private Git repository. Public releases ship native installers instead, from [varyzai.com/download](https://varyzai.com/download) or [GitHub Releases](https://github.com/egrm07/varyz/releases/latest); use this ZIP only when the publisher supplies one.
 
 The same release installer supports fresh installations and upgrades of existing **uv-managed Varyz tools**. Before upgrading, close your AI agent sessions and stop the Varyz daemon/background sync. The installer refuses a busy installation or an unavailable process-safety check. Source checkouts, other package managers, prerelease versions and unsupported custom uv receipt options require their own reviewed update path.
 
-1. Download the published ZIP once available. Compare its SHA-256 with the independently published release checksum, then extract it. A checksum inside the ZIP checks contents but does not establish publisher identity.
+1. Download the ZIP the publisher supplied. Compare its SHA-256 with the independently published release checksum, then extract it. A checksum inside the ZIP checks contents but does not establish publisher identity.
 2. Windows: open `Install Varyz.cmd`. macOS: open `Install Varyz.command`. These open the setup consent page. Linux: run `sh install.sh`. An agent can preview with `install.ps1 -DryRun` or `sh install.sh --dry-run`. The installer uses the included wheel. Network access is still needed for runtime dependencies and selected local models. It may install uv if absent. No Cloud account is needed.
 3. Review the setup page. Choose the folders/sources and AI agent connections yourself. Installation can add runtime dependencies, local models and a background service. Don't use automatic approval options to bypass these choices.
 4. Wait for the selected sources to finish their first index. Ask your local AI agent to find one earlier decision relevant to your current task. It should return a real source reference and explain how it helps. No result means no relevant evidence was found; it is not proof setup failed.
