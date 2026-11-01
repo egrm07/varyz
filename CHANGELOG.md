@@ -9,6 +9,37 @@ All notable changes to Varyz are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-11-01
+
+### Fixed
+
+- **A client's saved topic pack ends with the client plan.** A pack saved under a
+  Varyz Expertise client plan now carries the end of the paid period. A renewal moves
+  that date, and after it the saved copy is deleted instead of used, even when Cloud
+  cannot be reached. Varyz also deletes any saved pack missing from Cloud's list of
+  the packs you may use, which now covers every pack, not only the first 20.
+- **`varyz cloud disconnect` removes packs other people sent.** It deletes every
+  saved rule pack that came through Cloud and says how many it removed.
+- **A client plan no longer reads as Cloud stopping.** Signed in with a client plan
+  and no Cloud plan, Varyz says "Your client plan is active: your AI uses your
+  expert's rules" instead of "Varyz Cloud has stopped working", and keeps that note
+  out of every task briefing.
+- **Background Python starts without a window again.** uv 0.11 writes its console
+  launcher as the environment's `pythonw.exe`, so the 15-minute sync on Windows opened
+  a terminal that closed a second later. `varyz doctor` now reports it, `varyz doctor
+  --fix` restores the windowless launcher, and the startup entry repairs it before use.
+- **Choosing what to sync stays responsive.** The Cloud setup preview is prepared in
+  the background with its progress shown, a retried click rejoins the same preview,
+  and a timeout keeps your choices and offers the review again. A large archive's
+  preview no longer scans every text for credentials twice.
+- The test suite no longer fails now and then on a randomly hidden rule.
+
+### Added
+
+- **`[agent] context_format = "table"`** sends the briefing, the `start_task` and
+  `finish_check` results and the standing instructions as compact tables: the same
+  rules in about a quarter of the words. The default stays `prose`.
+
 ## [0.1.7] - 2026-10-29
 
 ### Fixed

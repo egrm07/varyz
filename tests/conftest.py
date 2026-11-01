@@ -294,6 +294,22 @@ def _isolate_from_real_config(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_default_memory_test(monkeypatch):
+    """The default memory test hides a random 2% of low-stakes rules from a briefing,
+    so a test that expects a rule would fail now and then. Only a test whose config
+    sets `memory_test` or `memory_test_rate` itself gets the test."""
+    from varyz.resolution import rule_signals
+
+    real = rule_signals.memory_test_rate
+
+    def rate(cfg):
+        chosen = getattr(getattr(cfg, "signals", None), "model_fields_set", set())
+        return real(cfg) if {"memory_test", "memory_test_rate"} & chosen else 0.0
+
+    monkeypatch.setattr(rule_signals, "memory_test_rate", rate)
+
+
+@pytest.fixture(autouse=True)
 def _no_live_local_model(monkeypatch):
     """Nothing in the suite may launch a managed model or reach Ollama.
 

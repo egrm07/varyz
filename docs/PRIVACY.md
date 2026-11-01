@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated: 29 October 2026
+Last updated: 1 November 2026
 
 This is the privacy notice for the Varyz website (varyzai.com) and for the Varyz software it
 distributes. It is the canonical copy: the website's privacy page is generated from this file
@@ -20,6 +20,14 @@ Egor Menshikov, Anthony Fokkerlaan 3, 2024 JA Harlem, Netherlands, is responsibl
   for these counters. Requests from known bots and browser privacy signals are excluded.
   Counters are retained for 90 days and are used only to operate and improve the site.
   Network delivery still involves our hosting providers, as described below.
+- The website counts installer downloads by default. When you click an installer on the
+  download page, a small script on that page sends the platform and the installer's file
+  name to the website's server. Fetching the one-line install script counts the same way.
+  For each download we store only the platform, the file name and the time, for 90 days:
+  no IP address, identifier, cookie or browser details. The script reads and stores
+  nothing in your browser. Browsers that send Global Privacy Control or Do Not Track are
+  not counted. We use these counts to know how many people download Varyz, which supports
+  our legitimate interest in operating and improving it (GDPR Article 6(1)(f)).
 - The public website also offers optional detailed usage and performance analytics
   using self-hosted Umami on our Hetzner server in Germany. This browser tracker starts
   only when you choose **Allow cookies** in the Cookies & privacy popup. The name is a
@@ -175,6 +183,14 @@ Egor Menshikov, Anthony Fokkerlaan 3, 2024 JA Harlem, Netherlands, is responsibl
   for manual payouts. Full card details are never stored by Varyz. Account deletion
   removes offer names, emails, matching hashes and saved payout details; necessary
   financial records remain. Expert deletion waits until clients' paid periods end.
+- For a client plan, Paddle receives the price and internal plan and account
+  identifiers with the checkout. Paddle tells us each payment's amount, tax, fee and
+  earnings so we can calculate the expert's commission. The expert's name and payout
+  details are never sent to Paddle.
+- To pay an expert, the operator sends the amount through the provider the expert
+  chose (PayPal, Wise, Payoneer, Revolut or their bank). That provider receives the
+  payout details and amount under its own privacy notice. We keep each payout's
+  amount, date, method and transfer reference as a financial record.
 - Varyz Cloud has a deployed account service with live Paddle billing. Local Varyz remains usable without an account. The processing below applies to the deployed Cloud service. Public release checks for installers, directory listings and retention remain separate from payment availability.
 - Cloud stores your account email, a salted password hash, subscription status and identifiers, selected confirmed rules, explicit answers, stated workflows and task recipes, pending questions, authorized connections and synchronization history. Raw passwords and connection credentials are not stored in plaintext.
 - Connecting an account does not itself upload preferences. You explicitly select what to sync. Your local archive, documents, transcripts, source snippets and candidate preferences are not part of that synchronization.

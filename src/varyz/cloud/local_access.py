@@ -107,6 +107,9 @@ def briefing_notice(config):
     if config is None:
         return None
     access = check(config).get("access", {})
+    # A client plan without Cloud is the plan as sold, not a fault to repeat every task.
+    if access.get("reason") == "client_plan_only":
+        return None
     return access if access.get("active") is False else None
 
 

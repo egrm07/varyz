@@ -21,7 +21,6 @@ from varyz.cloud.hosted_data import require_hosted_safe
 from varyz.cloud.payloads import normalize_scope
 from varyz.cloud.project_identity import project_names
 from varyz.cloud.store import QuotaExceeded
-from varyz.privacy.secrets_scan import redact_tree
 
 READ_SCOPE = "varyz.archive.read"
 CONTEXT_SCOPE = "varyz.context.read"
@@ -176,10 +175,10 @@ class Document(BaseModel):
             raise ValueError("Chunks must be exact source passages")
         if any(c.vector is not None for c in self.chunks) and self.model != MODEL:
             raise ValueError("Unsupported archive embedding model")
-        _, labels = redact_tree(self.model_dump())
-        if labels:
-            raise ValueError("Archive contains detected credentials")
-        require_hosted_safe(self.model_dump())
+        # The hosted guard already checks credentials. Chunk text is an exact
+        # substring of text (checked above), and vectors are bounded numbers.
+        # Scanning both copies twice made a local preview take over a minute.
+        require_hosted_safe(self.model_dump(exclude={"chunks"}))
         return self
 
 
@@ -336,7 +335,8 @@ class Archive(ArchiveViews):
                         "ORDER BY version",
                         (account, change.id),
                     ).fetchall()
-                    for stale in versions[1:-4]:
+                    # Keep the first synced version (compare shows it) and the one before now.
+                    for stale in versions[1:-1]:
                         db.execute(
                             "DELETE FROM archive_revisions WHERE account=? AND id=? AND version=?",
                             (account, change.id, stale["version"]),
@@ -353,6 +353,8 @@ class Archive(ArchiveViews):
                 # Account conservatively for postings/indices, duplicate text, and vectors.
                 size = 256
                 if payload:
+                    document = change.payload
+                    assert document is not None
                     # Vectors have one compact copy in archive_chunks, not a second JSON copy.
                     for chunk in payload["chunks"]:
                         chunk["vector"] = None
@@ -362,9 +364,9 @@ class Archive(ArchiveViews):
                         + 2 * len(encoded.encode())
                         + sum(
                             512
-                            + 160 * len(set(terms(change.payload.title + " " + chunk.text)))
+                            + 160 * len(set(terms(document.title + " " + chunk.text)))
                             + (3072 if chunk.vector else 0)
-                            for chunk in change.payload.chunks
+                            for chunk in document.chunks
                         )
                     )
                 db.execute(
@@ -414,9 +416,12 @@ class Archive(ArchiveViews):
                                 ),
                             )
                 result.append({"id": change.id, "version": version + 1, "fingerprint": fingerprint})
+            # Deletion markers keep versions in step across computers. They are not records
+            # the owner keeps, so they only count toward their own, larger bound.
             usage = db.execute(
-                "SELECT COALESCE(SUM(bytes),0) AS bytes,COUNT(*) AS records "
-                "FROM archive_documents WHERE account=?",
+                "SELECT COALESCE(SUM(bytes),0) AS bytes,"
+                "COALESCE(SUM(CASE WHEN payload!='null' THEN 1 ELSE 0 END),0) AS records,"
+                "COUNT(*) AS rows FROM archive_documents WHERE account=?",
                 (account,),
             ).fetchone()
             chunks = db.execute(
@@ -440,6 +445,7 @@ class Archive(ArchiveViews):
                 (any(change.payload for change in changes)
                  and usage["bytes"] + revision_bytes > self.quota)
                 or usage["records"] > 10000
+                or usage["rows"] > 50000
                 or chunks > 20000
             ):
                 raise QuotaExceeded("Archive quota exceeded")

@@ -78,7 +78,7 @@ def fix(cfg: Any, config_path: Path) -> dict[str, Any]:
         if any(f"{client} {kind}" in failures
                for kind in ("credential", "hooks", "instructions")):
             commands.append(["connect", client])
-    attempts = []
+    attempts: list[dict[str, Any]] = []
     for args in commands:
         try:
             result = subprocess.run(
@@ -94,6 +94,11 @@ def fix(cfg: Any, config_path: Path) -> dict[str, Any]:
         from varyz.filesystem import make_private
 
         attempts.append({"action": "make files private", "ok": bool(make_private(cfg))})
+    if "windowless python" in failures:
+        from varyz.windows_python import repair
+
+        attempts.append({"action": "restore windowless python",
+                         "ok": repair(Path(sys.executable))})
     if "background reader" in failures:
         from varyz.resolution import headless_reader
 

@@ -492,3 +492,100 @@ const saved = new Map(), ticket = 't'.repeat(43);
     subprocess.run(
         [node, str(harness), str(script)], check=True, capture_output=True, timeout=NODE_TIMEOUT
     )
+
+
+def test_background_preview_keeps_bridge_responsive_and_deduplicates(server, bridge, monkeypatch):
+    from varyz.cloud import guided
+
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+
+    class Setup:
+        def __init__(self, *args):
+            pass
+
+        def preview_projects(self, projects, *, progress):
+            calls.append(projects)
+            progress("history", 25, 100)
+            entered.set()
+            assert release.wait(5)
+            return {"uploads": 2, "projects": projects, "signature": "private-signature"}
+
+    monkeypatch.setattr(guided, "GuidedSetup", Setup)
+    client, _ = server
+    ticket = bridge.detect()["ticket"]
+    bridge.state, bridge.account_id = "connected", "owner"
+    headers = {"Origin": CLOUD_ORIGIN, "X-Varyz-Ticket": ticket}
+    payload = {"selection": "projects", "projects": ["alpha"], "background": True,
+               "request_id": "first"}
+    try:
+        response = client.post(BRIDGE_PATH + "/preview", headers=headers, json=payload)
+        assert response.json()["state"] == "preparing_preview"
+        assert entered.wait(1)
+        # A status read used to wait behind the whole privacy scan's lock.
+        state = client.get(BRIDGE_PATH, headers=headers, timeout=1).json()
+        assert state == {"state": "preparing_preview", "phase": "history",
+                         "checked": 25, "total": 100}
+        assert bridge.detect() == {"installed": True, "busy": True}
+        assert client.post(BRIDGE_PATH + "/preview", headers=headers,
+                           json=payload).json()["state"] == "preparing_preview"
+        assert client.post(BRIDGE_PATH + "/preview", headers=headers,
+                           json={**payload, "request_id": "retry-click"}).json()[
+                               "state"] == "preparing_preview"
+        assert client.post(BRIDGE_PATH + "/finish", headers=headers,
+                           json={"approve": True, "approval": "old"}).status_code == 400
+    finally:
+        release.set()
+    for _ in range(100):
+        state = client.get(BRIDGE_PATH, headers=headers).json()
+        if state["state"] == "preview_ready":
+            break
+        time.sleep(.01)
+    preview = state["preview"]
+    assert preview["uploads"] == 2 and preview["approval"]
+    assert "signature" not in preview
+    assert preview == client.post(BRIDGE_PATH + "/preview", headers=headers, json=payload).json()
+    assert calls == [["alpha"]]
+    assert preview["approval"] not in bridge.session_path.read_text()
+    # A new click with the same selection must refresh the data and approval.
+    client.post(BRIDGE_PATH + "/preview", headers=headers, json={**payload, "request_id": "next"})
+    for _ in range(100):
+        state = client.get(BRIDGE_PATH, headers=headers).json()
+        if state["state"] == "preview_ready":
+            break
+        time.sleep(.01)
+    assert len(calls) == 2 and state["preview"]["approval"] != preview["approval"]
+
+
+def test_background_preview_failure_is_retryable_and_never_leaks(bridge, monkeypatch):
+    from varyz.cloud import guided
+
+    class Setup:
+        def __init__(self, *args):
+            pass
+
+        def preview_projects(self, *args, **kwargs):
+            raise ValueError("private-provider-secret")
+
+    monkeypatch.setattr(guided, "GuidedSetup", Setup)
+    ticket = bridge.detect()["ticket"]
+    bridge.state, bridge.account_id = "connected", "owner"
+    payload = {"selection": "projects", "projects": [], "background": True}
+    for _ in range(2):
+        bridge.setup(ticket, "preview", payload)
+        for _ in range(100):
+            state = bridge.status(ticket)
+            if state["state"] == "preview_failed":
+                break
+            time.sleep(.01)
+        assert state == {"state": "preview_failed"}
+        assert "private-provider-secret" not in bridge.session_path.read_text()
+
+
+def test_restart_during_preview_preserves_connection_without_replaying(bridge):
+    ticket = bridge.detect()["ticket"]
+    bridge.state, bridge.account_id = "preparing_preview", "owner"
+    bridge._save()
+    restarted = ComputerConnection(bridge.config)
+    assert restarted.status(ticket) == {"state": "interrupted"}
+    assert restarted.account_id == "owner"

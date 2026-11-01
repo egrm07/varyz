@@ -37,6 +37,12 @@ class Counters:
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "at TEXT NOT NULL, platform TEXT NOT NULL, asset TEXT NOT NULL)"
             )
+            # The owner's own clicks, per public file name only, kept all-time so the
+            # all-time GitHub count can be corrected.
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS owner_downloads ("
+                "asset TEXT PRIMARY KEY, total INTEGER NOT NULL) WITHOUT ROWID"
+            )
             db.commit()
 
     def connect(self):
@@ -44,7 +50,7 @@ class Counters:
 
     def record(self, value: object):
         if isinstance(value, dict) and value.get("kind") == "download":
-            if set(value) - {"kind", "platform", "asset"} or not {
+            if set(value) - {"kind", "platform", "asset", "owner"} or not {
                 "kind",
                 "platform",
                 "asset",
@@ -57,8 +63,17 @@ class Counters:
                 or platform not in PLATFORMS
                 or not isinstance(asset, str)
                 or not 1 <= len(asset) <= 80
+                or value.get("owner", True) is not True
             ):
                 raise ValueError("Invalid download metric")
+            if value.get("owner") is True:
+                with closing(self.connect()) as db, db:
+                    db.execute(
+                        "INSERT INTO owner_downloads VALUES (?,1) ON CONFLICT(asset) "
+                        "DO UPDATE SET total=MIN(total+1,1000000000)",
+                        (asset,),
+                    )
+                return
             now = datetime.now(UTC)
             at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
             cutoff = (now - timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -117,6 +132,7 @@ class Counters:
                 "SELECT at,platform,asset FROM downloads WHERE at>=? ORDER BY at DESC",
                 (cutoff_30d,),
             ).fetchall()
+            owner_rows = db.execute("SELECT asset,total FROM owner_downloads").fetchall()
         totals: dict[str, dict[str, int]] = {k: {} for k in ("page", "source", "status", "timing")}
         daily: dict[str, int] = {}
         for day, dimension, bucket, total in rows:
@@ -134,6 +150,7 @@ class Counters:
                 {"at": at, "platform": platform, "asset": asset}
                 for at, platform, asset in dl_rows[:50]
             ],
+            "owner_downloads": dict(owner_rows),
             "note": (
                 "Public HTML requests, not unique visitors. "
                 "Known bots and privacy signals excluded."

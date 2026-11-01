@@ -201,9 +201,11 @@ def install(config_path: Path, *, dry_run: bool = False) -> Path:
     target = startup_path(config_path)
     if target.exists() and REGISTRATION not in target.read_text(encoding="utf-8"):
         raise ValueError("refusing to replace a startup entry not owned by Varyz")
-    python = Path(sys.executable).with_name("pythonw.exe")
-    if not python.is_file():
-        raise ValueError("pythonw.exe is required for invisible Windows startup")
+    from varyz.windows_python import windowless_python
+
+    python = windowless_python(Path(sys.executable))
+    if python is None:
+        raise ValueError("a windowless pythonw.exe is required for invisible Windows startup")
     script = startup_script(config_path, python)
     if dry_run:
         return target

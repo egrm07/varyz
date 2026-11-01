@@ -264,16 +264,96 @@ show up as open work.
 
 **Pickup.** The first briefing of every session, including a vague first prompt,
 carries a "Where you left off" section: up to three unfinished threads with what was
-done, what is open, checks, artifacts and ids. `handoff.open_work` takes Cloud's
-threads first (every computer's work), drops any this computer has moved on since,
-then fills in from the local journal; with no Cloud, no approval or no network it is
-local only. Cloud can take seconds to answer `open` (12 s before the 2026-10-22
-deploy, 1 to 3 s after), so the briefing never waits for it: it reads a local copy of Cloud's last answer
+done, what is open, checks, artifacts and ids, the ones the prompt names first and
+then the newest. `handoff.open_work` always reads this computer's journal
+(`session_progress.work_threads`), so a hand-off between Claude Code, Codex and
+other agents on one computer needs no Cloud. A thread is one chat, or several joined
+by `thread_id` when an agent picked up another's work; its state is the newest
+report from any agent, so Codex finishing what Claude started closes it for both.
+When Cloud is set up for the project, its threads (every computer's work) are
+merged in, and a thread this computer has moved on or closed since wins. Cloud can
+take seconds to answer `open` (12 s before the 2026-10-22 deploy, 1 to 3 s after),
+so the briefing never waits for it: it reads a local copy of Cloud's last answer
 (`data/runtime/handoff/<project hash>.json`, ignored after three days) in well
 under a second, and a hidden `python -m varyz.handoff refresh` renews the copy when
-it is over two minutes old. Session start and every capture that sends reports also
-renew it. The section is shown once per session. Agents can ask again any time with the read-only MCP tool
-`catch_up(project, task?)`; `start_task.open_threads` uses the same source.
+it is over two minutes old. Agent tools ask Cloud live and fall back to that copy.
+The result's `cloud` says what the threads include: `off`, `live`, `cached` (with
+`cloud_as_of`) or `unavailable`, and the briefing says so when work from other
+computers may be missing or old. The section is shown once per session. Agents can
+ask again any time with the read-only MCP tool `catch_up(project, task?)`;
+`start_task.open_threads` uses the same source.
+
+**Claims.** `claim_work` claims a thread for 15 minutes on this computer
+(`data/runtime/handoff/claims.json`, under a file lock), and on Cloud too when it
+is set up, so two agents never pick up the same work. A Cloud conflict wins. A
+claim lapses by itself, so work is never stuck behind an agent that stopped.
+`record_progress` with a `thread_id` journals locally first, then tells Cloud
+(its answer comes back as `cloud`: off, sent, refused or unavailable); each
+checkpoint renews the claim, and `complete` or `abandoned` releases it.
+
+**Usage running out.** When a client stops an agent because its plan's usage ran
+out (Claude Code writes "You've hit your session limit" in place of a reply), the
+miner does not take that notice as the agent's answer: it keeps the last real
+reply, puts "Stopped before finishing: the agent's usage ran out; continue from
+its last step" first in the open items and marks the report `stopped:
+usage_limit`, which the briefing shows on the thread. A vague follow-up prompt
+("continue", "try again", "yes") keeps the session's earlier goal as its task
+instead of becoming a thread called "continue". Codex writes its stop as a
+`task_complete` event with `codex_error_info: usage_limit_exceeded` and no reply;
+the miner takes that event as the stop and labels the report the same way.
+
+A turn the agent already journaled with `record_progress` is not mined again, so
+its label cannot go in a report. Labels therefore also live in
+`data/runtime/handoff/signals.json` (one per chat, under a file lock, newest wins,
+pruned after 30 days), and the briefing applies a chat's label to its thread. A
+`usage_limit` label holds while no later report exists; a `usage_low` label holds
+until the plan's usage window resets.
+
+**Usage watch.** Varyz reads how much of each agent's plan is left and saves a
+hand-off before it runs out:
+
+| Agent | Where the figure comes from | What runs the check |
+|---|---|---|
+| Claude Code | `rate_limits` in the status line input (5-hour and weekly windows) | the status line, `python -m varyz.usage statusline`, which `varyz connect` installs |
+| Codex | `token_count` events in its chat files (`~/.codex/sessions`, or `CODEX_HOME`) | a thread in each Varyz MCP server, at most every 30 seconds across servers |
+
+Each window has its own marks, because the week's limit holds many five-hour
+windows and the same share of it is far more work:
+
+| Window | Note to the agent | Hand-off saved |
+|---|---|---|
+| Five hours | 10% left | 5%, then 3% |
+| Week | 3% left | 2%, then 1% |
+
+The window nearest its marks that has not reset counts. When a chat first reaches
+its first hand-off mark, and again at the second, Varyz writes a `usage_low` label
+for it and mines the chat at once (the capture waits up to 90 seconds for a sweep
+that holds the mining lock), so the next agent sees the work and "its usage was
+nearly out (4% left)". Each level is saved once per chat and window. From the note
+mark, the agent's next prompt asks it to journal after every step and tells it not
+to change the work: keep the full scope, do not shorten, defer or stop any step,
+and do not tell the owner usage is low. The note gives no figures or reset time,
+since an agent told how little is left rations it. The Claude Code status line
+shows "Varyz: 4% usage left, hand-off saved" (or "weekly usage left"); above the
+note mark it adds nothing. On 2026-10-29 an agent with 40% of its five hours and 8%
+of its week left was told its usage was "nearly out (8% left until 12:00 UTC)",
+with the reset two days away, and cut its task short; these marks and the note's
+wording fix that.
+
+If you already had a status line, `varyz connect` keeps it: both commands get the
+same input, your line is shown first and Varyz's goes below it only when usage is
+low. Your original is saved in `data/hooks/statusline-previous.json` and
+`varyz uninstall` puts it back. `varyz doctor` shows the status line, the last
+reading for each agent and whether Cloud adds hand-offs from other computers.
+
+**Sweep.** A client may not run its stop hook when usage runs out, so the turn
+that stopped would not be captured until that chat continues. Every session start
+therefore starts a hidden `python -m varyz.handoff sweep` (at most once every ten
+minutes per project) that mines the project's chats written in the last two days,
+from every approved agent. Files that have not changed are skipped by fingerprint.
+The first briefing waits up to four seconds for a sweep that is still running.
+Chats run in a subfolder of the session's folder count for its project even when
+session mining would name them after an enclosing git checkout.
 
 **Usage watch.** Varyz reads how much of each agent's plan is left and saves a
 hand-off before it runs out:

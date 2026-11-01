@@ -357,9 +357,10 @@ def test_an_agent_that_stops_at_the_limit_is_sent_back_once(tmp_path, monkeypatc
     assert sent == {"decision": "block", "reason": usage.KEEP_WORKING}
     assert len(usage.KEEP_WORKING) < 300 and "\u2014" not in usage.KEEP_WORKING
     assert hooks.stop(cfg, {**event, "stop_hook_active": True}) is None
-    # Every session is told up front.
+    # Every session is told up front, in either briefing format.
+    from varyz.policy_table import SESSION_KEYS, policy
     assert usage.LIMIT_POLICY in hooks.SESSION_START_CONTEXT
-    assert "only when the client cuts its turn off" in hooks.SESSION_START_CONTEXT
+    assert "only when the client cuts its turn off" in policy(SESSION_KEYS)
 
 
 @pytest.mark.parametrize(("after", "standing"), [

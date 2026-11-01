@@ -67,6 +67,7 @@ class ComputerConnection:
         self.result: dict[str, Any] = {}
         self.ticket_hash = ""
         self.approval_hash = ""
+        self.preview_request: dict[str, Any] | None = None
         self.session_path = self.config.with_name(self.config.stem + ".cloud-computer.json")
         self._restore()
 
@@ -95,7 +96,7 @@ class ComputerConnection:
             self.reason = saved["reason"]
             self.expires = time.monotonic() + remaining
             # A crash is not proof that an upload finished. Never replay it.
-            if self.state == "syncing":
+            if self.state in {"syncing", "preparing_preview"}:
                 self.state, self.result = "interrupted", {}
             elif self.state == "connecting":
                 self.state, self.reason = "failed", "interrupted"
@@ -123,13 +124,13 @@ class ComputerConnection:
     def active(self) -> bool:
         """Keep the helper alive until browser setup and its final poll finish."""
         with self.lock:
-            return self.state in {"connecting", "syncing"} or (
+            return self.state in {"connecting", "syncing", "preparing_preview"} or (
                 bool(self.ticket or self.ticket_hash) and time.monotonic() < self.expires
             )
 
     def detect(self) -> dict[str, bool | str]:
         with self.lock:
-            if self.state in {"connecting", "syncing"}:
+            if self.state in {"connecting", "syncing", "preparing_preview"}:
                 return {"installed": True, "busy": True}
             self.ticket = secrets.token_urlsafe(32)
             self.ticket_hash = _digest(self.ticket)
@@ -137,6 +138,7 @@ class ComputerConnection:
             self.state = "ready"
             self.reason = ""
             self.preview_data = None
+            self.preview_request = None
             self.result = {}
             self.approval_hash = ""
             self._save()
@@ -154,6 +156,8 @@ class ComputerConnection:
             self._save()
             if self.state == "failed":
                 return {"state": self.state, "reason": self.reason}
+            if self.state == "preview_ready" and self.approval:
+                return {"state": self.state, "preview": self._public_preview()}
             return {**self.result, "state": self.state}
 
     def start(
@@ -242,6 +246,21 @@ class ComputerConnection:
 
         with self.lock:
             self._validate(ticket)
+            background = action == "preview" and payload.get("background") is True
+            if background and self.state == "preparing_preview" and self.preview_request:
+                # A retry after a lost status response may have a fresh click ID.
+                # Rejoin the same selection without launching another scan.
+                selection = {k: v for k, v in payload.items() if k != "request_id"}
+                current = {k: v for k, v in self.preview_request.items() if k != "request_id"}
+                if selection == current:
+                    return {**self.result, "state": self.state}
+            if background and self.preview_request == payload:
+                if self.state == "preparing_preview":
+                    return {**self.result, "state": self.state}
+                if self.state == "preview_ready" and self.approval:
+                    return self._public_preview()
+            if self.state == "preparing_preview":
+                raise ValueError("Your preview is still being prepared. Try again in a moment.")
             approval = payload.get("approval")
             if (
                 action == "finish"
@@ -274,6 +293,7 @@ class ComputerConnection:
                 "complete_empty",
                 "complete_limited",
                 "interrupted",
+                "preview_failed",
             }:
                 raise ValueError("Finish connecting this computer first.")
             setup = GuidedSetup(self.config, self.account_id)
@@ -299,6 +319,20 @@ class ComputerConnection:
                     )
                 return choices
             if action == "preview":
+                if background:
+                    self.state = "preparing_preview"
+                    self.preview_request = payload.copy()
+                    self.preview_data = None
+                    self.approval = self.approval_hash = ""
+                    self.result = {"phase": "projects"}
+                    self.expires = time.monotonic() + SESSION_SECONDS
+                    self._save()
+                    threading.Thread(
+                        target=self._prepare_preview,
+                        args=(setup, payload.copy(), self.ticket_hash),
+                        name="varyz-computer-preview", daemon=True,
+                    ).start()
+                    return {**self.result, "state": self.state}
                 if payload.get("selection") == "projects":
                     self.preview_data = setup.preview_projects(payload.get("projects"))
                 else:
@@ -314,13 +348,7 @@ class ComputerConnection:
                 self.state = "preview_ready"
                 self.expires = time.monotonic() + SESSION_SECONDS
                 self._save()
-                return {
-                    k: v
-                    for k, v in self.preview_data.items()
-                    if k not in {"signature", "history_signature", "report_signature"}
-                } | {
-                    "approval": self.approval,
-                }
+                return self._public_preview()
             if action != "finish" or payload.get("approve") is not True:
                 raise ValueError("Approve the preview before syncing.")
             approval = payload.get("approval")
@@ -345,6 +373,45 @@ class ComputerConnection:
                 daemon=True,
             ).start()
             return {"state": self.state}
+
+    def _public_preview(self) -> dict[str, Any]:
+        return {
+            k: v for k, v in (self.preview_data or {}).items()
+            if k not in {"signature", "history_signature", "report_signature"}
+        } | {"approval": self.approval}
+
+    def _prepare_preview(self, setup, payload, ticket_hash) -> None:
+        def progress(phase, checked=None, total=None):
+            with self.lock:
+                if self.ticket_hash == ticket_hash and self.state == "preparing_preview":
+                    self.result = {"phase": phase}
+                    if checked is not None:
+                        self.result.update(checked=checked, total=total)
+
+        try:
+            if payload.get("selection") == "projects":
+                preview = setup.preview_projects(payload.get("projects"), progress=progress)
+            else:
+                scopes = setup.scopes(payload.get("projects"), payload.get("all_projects"))
+                preview = setup.preview(
+                    scopes, payload.get("history_projects", []),
+                    payload.get("report_projects", []), progress=progress,
+                )
+        except Exception:
+            with self.lock:
+                if self.ticket_hash == ticket_hash:
+                    self.state, self.result = "preview_failed", {}
+                    self._save()
+            return
+        with self.lock:
+            if self.ticket_hash != ticket_hash:
+                return
+            self.preview_data = preview
+            self.approval = secrets.token_urlsafe(32)
+            self.approval_hash = _digest(self.approval)
+            self.state, self.result = "preview_ready", {}
+            self.expires = time.monotonic() + SESSION_SECONDS
+            self._save()
 
     def _finish(self, setup, preview) -> None:
         from varyz.cloud.client import CloudConflict, CloudStorageLimit

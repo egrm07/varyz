@@ -252,6 +252,12 @@ done_gate_small_changes = "skip"
 # true: a finished reply that used a mark an owner rule forbids (an em dash, an
 # emoji) is sent back once to be corrected. Off by default for the same reason.
 writing_check = false
+# How the briefing, the start_task and finish_check results and the standing
+# instructions reach the agent: prose (paragraphs and JSON) or table (the same
+# rules as compact tables, about a quarter of the words). Takes effect for new
+# sessions.
+context_format = "prose"        # prose | table
+
 [workflows]
 # Setup assesses memory, free disk, CPU and GPU headroom before any Qwen download.
 # legacy preserves existing settings. Setup writes local (More privacy) or

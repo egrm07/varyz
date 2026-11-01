@@ -148,6 +148,16 @@ def diagnose(cfg: Any, *, client_configs: dict[str, Path] | None = None,
                    "other accounts on this computer can read " + ", ".join(map(str, open_to_others))
                    + "; varyz doctor --fix closes them" if open_to_others
                    else "the archive and config are readable only by you"))
+    if sys.platform == "win32":
+        from varyz.windows_python import console_launcher
+
+        # A console pythonw.exe made every 15-minute scheduled sync open a
+        # terminal window that closed again a second later.
+        noisy = console_launcher(Path(sys.executable))
+        checks.append(("windowless python", noisy is None,
+                       f"{noisy} opens a terminal window; varyz doctor --fix restores "
+                       "the windowless one" if noisy
+                       else "background programs start without a window"))
     claude_json = claude_config_exposed()
     if claude_json is not None:
         checks.append(("agent settings file", False,

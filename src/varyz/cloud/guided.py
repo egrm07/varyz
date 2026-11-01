@@ -85,7 +85,7 @@ class GuidedSetup:
         # Keep existing approvals visible even when their source entries disappeared.
         return mappings, {project: counts.get(project, 0) for project in proposed}
 
-    def history_draft(self, conn, projects):
+    def history_draft(self, conn, projects, *, progress=None):
         if (
             not isinstance(projects, list)
             or len(projects) > 1000
@@ -108,7 +108,7 @@ class GuidedSetup:
                 if normalize_scope(approval["project"]) in selected
             },
         }
-        plan = ArchiveSync(conn, self.archive_path).plan(journal)
+        plan = ArchiveSync(conn, self.archive_path).plan(journal, progress=progress)
         signature = hashlib.sha256(
             json.dumps({"journal": journal, "plan": plan}, sort_keys=True).encode()
         ).hexdigest()
@@ -288,13 +288,15 @@ class GuidedSetup:
         signature = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         return sync, signature
 
-    def preview_projects(self, projects: Any) -> dict[str, Any]:
+    def preview_projects(self, projects: Any, *, progress=None) -> dict[str, Any]:
         """One reviewed project selection authorizes all eligible context in that scope.
 
         General preferences are always included; general history requires choosing '*'.
         No discovery or automatic reconnection may invoke finish or create approvals.
         """
         scopes = self.scopes(projects, False)
+        if progress:
+            progress("projects")
         choices = self.choices()
         names = {p["name"] for p in choices["sync_projects"]} | {"*"}
         selected = {normalize_scope(p) for p in projects}
@@ -306,7 +308,8 @@ class GuidedSetup:
         }
         report_scopes = selected & {normalize_scope(p["name"]) for p in choices["report_projects"]}
         return self.preview(
-            scopes, sorted(history), sorted(reports), report_scopes=sorted(report_scopes)
+            scopes, sorted(history), sorted(reports), report_scopes=sorted(report_scopes),
+            progress=progress,
         )
 
     def preview(
@@ -316,14 +319,25 @@ class GuidedSetup:
         report_projects: list[str] | None = None,
         *,
         report_scopes: list[str] | None = None,
+        progress=None,
     ) -> dict[str, Any]:
         journal = self._journal()
         conn = self._db()
         try:
+            if progress:
+                progress("preferences")
             sync, signature = self._draft(conn, projects, journal)
             history_projects = history_projects or []
-            _, history_plan, history_signature = self.history_draft(conn, history_projects)
+            if progress:
+                progress("history")
+            _, history_plan, history_signature = self.history_draft(
+                conn, history_projects,
+                progress=(lambda done, total: progress("history", done, total))
+                if progress else None,
+            )
             report_projects = report_projects or []
+            if progress:
+                progress("reports")
             _, report_plan, report_signature = ReportSync(conn, self.config).draft(
                 report_projects, project_scopes=report_scopes
             )

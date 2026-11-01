@@ -449,7 +449,18 @@ def disconnect(config: ConfigOpt = None) -> None:
             journal.pop("url", None)
             # Keep account binding and version journal to resume safely with this account.
             save_journal(path, journal)
+        # Rule packs other people sent came through Cloud and are only usable with it.
+        from varyz.cloud import shared_packs
+
+        removed = 0
+        with contextlib.suppress(OSError, ValueError):
+            removed = shared_packs.forget(resolved)
         typer.echo("Cloud disconnected. Local preferences remain available; cloud data was kept.")
+        if removed:
+            typer.echo(
+                f"Removed {removed} rule pack(s) other people sent you from this computer. "
+                "Packs you still have are saved again when you next use them with Cloud."
+            )
         if pending_revoke:
             typer.echo(
                 "Remote token revocation could not be confirmed. "

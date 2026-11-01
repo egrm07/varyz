@@ -78,14 +78,21 @@ _CHECKED_LIMIT = 100_000
 
 def _checked(row: Any, project: str) -> str:
     """The fingerprint of the entry's checked payload; ValueError if it may not be sent."""
+    return _checked_payload(row, project)[0]
+
+
+def _checked_payload(row: Any, project: str) -> tuple[str, dict[str, Any] | None]:
+    """Reuse this check's payload while planning, without retaining archive text."""
     key = (row["id"], project)
     digest = hashlib.blake2b(
         repr(tuple(row)).encode("utf-8", "surrogatepass"), digest_size=16
     ).digest()
     cached = _CHECKED.get(key)
+    payload = None
     if cached is None or cached[0] != digest:
         try:
-            value: str | None = fingerprint(_document(row, project).model_dump())
+            payload = _document(row, project).model_dump()
+            value: str | None = fingerprint(payload)
         except ValueError:
             value = None
         if len(_CHECKED) >= _CHECKED_LIMIT:
@@ -93,7 +100,7 @@ def _checked(row: Any, project: str) -> str:
         cached = _CHECKED[key] = (digest, value)
     if cached[1] is None:
         raise ValueError("Archive entry is not permitted")
-    return cached[1]
+    return cached[1], payload
 
 
 def allow_project(
@@ -210,7 +217,7 @@ class ArchiveSync:
         self.path = path
 
     def plan(
-        self, journal: dict[str, Any] | None = None, *, semantic: bool = False
+        self, journal: dict[str, Any] | None = None, *, semantic: bool = False, progress=None
     ) -> dict[str, Any]:
         journal = journal or read_archive_journal(self.path)
         from varyz.cloud.project_policy import journal_exclusions
@@ -235,14 +242,16 @@ class ArchiveSync:
             if (project in journal["projects"] and project not in excluded
                     and row["id"] not in journal["excluded"]):
                 selections[row["id"]] = {"project": project, "hash": None}
-        for identity, approval in selections.items():
+        if progress:
+            progress(0, len(selections))
+        for index, (identity, approval) in enumerate(selections.items(), 1):
             try:
                 row = self.conn.execute(
                     "SELECT * FROM entries WHERE id=?", (identity,)
                 ).fetchone()
                 if row is None:
                     raise ValueError("Archive entry unavailable")
-                checked = _checked(row, approval["project"])
+                checked, payload = _checked_payload(row, approval["project"])
                 if approval["hash"] is not None and checked != approval["hash"]:
                     raise ValueError("Approval expired after content or metadata changed")
                 valid.add(identity)
@@ -257,11 +266,13 @@ class ArchiveSync:
                         {
                             "id": identity,
                             "base_version": saved.get("version", 0),
-                            "payload": _document(row, approval["project"]).model_dump(),
+                            "payload": payload or _document(row, approval["project"]).model_dump(),
                         }
                     )
             except ValueError:
                 blocked.append(identity)
+            if progress and (index % 25 == 0 or index == len(selections)):
+                progress(index, len(selections))
         for identity, saved in journal["records"].items():
             if identity not in valid and not saved.get("deleted"):
                 changes.append({"id": identity, "base_version": saved["version"], "payload": None})

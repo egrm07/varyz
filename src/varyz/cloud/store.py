@@ -125,13 +125,26 @@ class Store:
         finally:
             db.close()
 
-    def credential(self, account, kind, ttl, client="", redirect="", challenge="", scope="varyz"):
+    def credential(
+        self,
+        account,
+        kind,
+        ttl,
+        client="",
+        redirect="",
+        challenge="",
+        scope="varyz",
+        replace=False,
+    ):
         token = secrets.token_urlsafe(48)
         # These kinds do not use the PKCE field. Preserve authentication time
         # across refreshes rather than treating a refresh as another sign-in.
         if kind in ("session", "access", "refresh") and not challenge:
             challenge = str(time.time())
         with self.connection() as db:
+            if replace:
+                # Emailed links: only the newest one stays usable.
+                db.execute("DELETE FROM credentials WHERE account=? AND kind=?", (account, kind))
             db.execute(
                 "INSERT INTO credentials VALUES(?,?,?,?,?,?,?)",
                 (digest(token), account, kind, time.time() + ttl, client, redirect, challenge),
@@ -212,6 +225,15 @@ class Store:
                     (account,),
                 ).fetchone()
                 used_bytes, changes = historical["bytes"], historical["changes"]
+            incoming = sum(
+                len(json.dumps(item["payload"], ensure_ascii=False).encode()) * 2 + 512
+                for item in records
+            )
+            if (
+                used_bytes + incoming > self.max_storage_bytes
+                or changes + len(records) > self.max_changes
+            ):
+                used_bytes, changes = self.compact(db, account)
             for item in records:
                 current = db.execute(
                     "SELECT * FROM records WHERE account=? AND kind=? AND id=?",
@@ -275,6 +297,25 @@ class Store:
             if sharing := getattr(self, "sharing", None):
                 sharing.suppress_owner(db, account)
         return result
+
+    @staticmethod
+    def compact(db, account):
+        """Drop changes that a newer change to the same record replaced, then recount.
+
+        Pull only needs each record's latest change, so a computer at any cursor still ends
+        up with the same records; the usage count then follows what is kept, not all history.
+        """
+        db.execute(
+            "DELETE FROM changes WHERE account=? AND cursor NOT IN "
+            "(SELECT cursor FROM records WHERE account=?)",
+            (account, account),
+        )
+        row = db.execute(
+            "SELECT COALESCE(SUM(length(CAST(payload AS BLOB))*2+512),0) AS bytes,"
+            "COUNT(*) AS changes FROM changes WHERE account=?",
+            (account,),
+        ).fetchone()
+        return row["bytes"], row["changes"]
 
     def pull(self, account, cursor, limit):
         with self.connection() as db:

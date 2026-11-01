@@ -12,6 +12,9 @@ from varyz.config import load_config
 from varyz.db.connection import FileLock
 from varyz.resolution import availability
 from varyz.resolution import client as transport
+from varyz.windows_python import GUI
+
+from .test_windows_python import program as _program
 
 
 @pytest.fixture
@@ -227,7 +230,7 @@ def test_watch_exits_for_supervisor_to_reload_updated_code(config_path, monkeypa
 def test_install_dry_run_writes_nothing(config_path, monkeypatch, tmp_path):
     monkeypatch.setattr(availability.sys, "platform", "win32")
     monkeypatch.setattr(availability.sys, "executable", str(tmp_path / "python.exe"))
-    (tmp_path / "pythonw.exe").touch()
+    _program(tmp_path / "pythonw.exe", GUI)
     target = tmp_path / "startup" / "varyz.vbs"
     monkeypatch.setattr(availability, "startup_path", lambda p: target)
     monkeypatch.setattr(availability.shutil, "which", lambda p: "wscript.exe")
@@ -241,7 +244,7 @@ def test_failed_registration_rolls_back_enable_marker(config_path, monkeypatch, 
     monkeypatch.setattr(availability, "refresh_registration", lambda p: p)
     monkeypatch.setattr(availability.sys, "platform", "win32")
     monkeypatch.setattr(availability.sys, "executable", str(tmp_path / "python.exe"))
-    (tmp_path / "pythonw.exe").touch()
+    _program(tmp_path / "pythonw.exe", GUI)
     target = tmp_path / "startup" / "varyz.vbs"
     monkeypatch.setattr(availability, "startup_path", lambda p: target)
     monkeypatch.setattr(availability.shutil, "which", lambda p: "wscript.exe")

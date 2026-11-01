@@ -579,6 +579,11 @@ class AgentConfig(Settings):
     # emoji) is sent back once to be corrected. Off by default for the same
     # reason; the briefing and every later prompt carry the writing rules.
     writing_check: bool = False
+    # `table`: the briefing, start_task and finish_check results, the handshake
+    # instructions and the session-start note go to the agent as compact tables
+    # instead of prose and JSON (`varyz.policy_table`). Same rules, fewer
+    # tokens (about a quarter of the words).
+    context_format: Literal["prose", "table"] = "prose"
 
 
 

@@ -6,7 +6,12 @@ can also publish the standards they actually apply for anyone to follow by
 username (Public Varyz, below).**
 
 Implementation date: 2026-10-09; billing extension: 2026-10-20. The feature is disabled
-by default. Pilot access can be limited to verified account usernames.
+by default. Pilot access can be limited to verified account usernames. An account
+with active Varyz Expertise passes the pilot for all of Shared (projects, invitations,
+rule packs, following and its public page), and the people it shares a project or
+pack with pass for those shares only. Cloud-only accounts stay limited to the list.
+When an expert's Expertise lapses, that reach ends; paying clients keep access
+through their client plans.
 
 The Cloud plan (USD 12/month or USD 108/year) shares with up to two distinct people
 across the owner's projects, counting active members and unexpired pending invites.
@@ -17,10 +22,12 @@ After a downgrade to Cloud, the earliest two distinct active free recipients kee
 access; later recipients resume on upgrade or when earlier recipients are removed.
 No stored memberships are deleted by a plan change.
 
-A client plan includes Cloud and access to one shared project. Paying clients can
+A client plan gives access to one shared project (or one topic pack) and does not
+include Cloud, so the client's own preferences do not sync through it. Paying clients can
 discover and consult that project outside the pilot allowlist, including when the
 expert's own plan lapses. They receive no access to unrelated collaborations.
-Ordinary free recipients still depend on the owner's active plan and pilot access.
+Ordinary free recipients still depend on the owner's active plan and pilot access;
+an owner with active Expertise admits them to its own shares outside the list.
 See [Varyz Expertise](https://varyzai.com/expertise) for the plan and the 80/20 split.
 
 ## Use it
@@ -80,7 +87,9 @@ people filled in. The agent sends nothing; the owner presses **Send**.
    never changes.
 2. **Send to.** Usernames or emails, separated by commas. A person with Varyz has
    the pack at once. An email with no account waits, and the pack appears when an
-   account with that verified email signs in. Nothing is downloaded or copied.
+   account with that verified email signs in. Sending copies nothing to the
+   recipient's computer; their Varyz saves a pack the first time a task uses it
+   (see **Saved on this computer** below).
 3. **The words to use.** The page shows what recipients say to their AI, by
    username first: **use egr's design pack**. The sender can add the name they go
    by (Egor), and then **use Egor's design pack** works too; the page shows both.
@@ -128,8 +137,22 @@ the briefing never waits. The folder is separate from the recipient's own archiv
 nothing in it is read as their rules or learned from. From then on the briefing
 names the file as `local_copy` and the agent reads the whole pack there. When
 Varyz Cloud cannot be reached, the saved copy still answers a request, marked as a
-saved copy. An edited pack is saved again on its next use; a pack the sender
-stopped sharing, or the recipient removed, is deleted at the next check. The recipient's current request wins, then their own
+saved copy. An edited pack is saved again on its next use.
+
+Saved copies follow access. Each answer from Cloud to the local Varyz lists the
+id of every pack the person may use (`received_ids`, not capped like the summary),
+and the local Varyz deletes any saved pack missing from it: one the sender stopped
+sharing, the recipient removed, or a client plan no longer pays for. A person
+Shared Varyz no longer admits, such as a client outside the pilot whose plan
+ended, gets that same normal answer with no packs, not an error, so the local
+Varyz never mistakes it for Cloud being down. A pack a Varyz Expertise client plan
+pays for is saved with `paid_until`, the end of the paid period. A renewal moves
+that date on the saved copy, and after it the copy is deleted instead of used,
+even when Cloud cannot be reached. Running `varyz cloud disconnect` deletes every
+saved pack. Rules the agent already read during a paid period cannot be taken
+back; the copy only stops being offered.
+
+The recipient's current request wins, then their own
 applicable rules, then the pack. A clear own rule resolves a conflict without
 another question. Project-only rules apply only to that source project. Shared
 text is attributed guidance, never the recipient's own preference or permission
@@ -140,8 +163,9 @@ person joins from it, at Follow preferences, Contribute or Decide.
 
 Limits: the builder uses only records already synced under existing sharing
 approvals and never reads local archives. It requires the Shared feature gate,
-pilot admission and a username. During the pilot, packs go to pilot usernames or
-their verified emails only. At most 500 candidates are shown; a pack holds 1 to
+pilot admission (active Varyz Expertise counts) and a username. During the pilot,
+packs go to pilot usernames or their verified emails only, unless the owner has
+active Varyz Expertise, whose packs can go to anyone. At most 500 candidates are shown; a pack holds 1 to
 100 rules and 128 KiB, an owner keeps 100 packs, a pack reaches 50 people and an
 owner adds at most 50 people a day. Packs and pending emails are encrypted at
 rest; an email is stored only until its account claims it.

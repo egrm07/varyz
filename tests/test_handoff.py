@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -21,6 +21,10 @@ from varyz.session_progress import (
     record,
 )
 from varyz.trust import register_agent
+
+# Hand-offs show threads from the last 30 days, so these dates stay recent.
+_DAY = datetime.now(UTC).date() - timedelta(days=3)
+D1, D2 = _DAY.isoformat(), (_DAY + timedelta(days=1)).isoformat()
 
 
 @pytest.fixture
@@ -74,7 +78,7 @@ def test_open_work_is_local_without_cloud_and_skips_own_and_finished(setup):
                             artifacts=["site/index.html"]), agent_id="agent:codex:laptop")
     record(conn, checkpoint("b", "done-chat", status="complete"), agent_id="claude")
     record(conn, checkpoint("c", "this-chat", pending=["Mine"]), agent_id="claude")
-    mined(conn, "d", "2026-10-01T00:00:00Z", [MINED_QUALIFIER], conversation_id="chatter")
+    mined(conn, "d", f"{D1}T00:00:00Z", [MINED_QUALIFIER], conversation_id="chatter")
     work = handoff.open_work(cfg, path, project="varyz", task="continue",
                              conversation_id="this-chat")
     assert work["source"] == "local"
@@ -109,9 +113,9 @@ def test_briefing_reads_cloud_copy_without_waiting_and_refreshes_old_copy(setup,
     record(conn, checkpoint("a", "moved-on", status="complete"), agent_id="claude")
     handoff._write_cache(cfg, "varyz", [
         {"conversation_id": "elsewhere", "task": "Other computer", "status": "working",
-         "occurred_at": "2026-10-01T00:00:00Z", "pending": ["Step"]},
+         "occurred_at": f"{D1}T00:00:00Z", "pending": ["Step"]},
         {"conversation_id": "moved-on", "task": "Finished here since", "status": "working",
-         "occurred_at": "2026-10-01T00:00:00Z", "pending": ["Step"]},
+         "occurred_at": f"{D1}T00:00:00Z", "pending": ["Step"]},
     ])
     work = handoff.open_work(cfg, path, project="VARYZ", cloud="cached")
     assert [t["task"] for t in work["threads"]] == ["Other computer"]
@@ -222,10 +226,10 @@ def test_claims_lapse_so_work_is_never_stuck(setup, monkeypatch):
 def test_threads_the_task_names_come_before_newer_ones(setup):
     path, cfg, conn = setup
     record(conn, checkpoint("a", pending=["Submit sitemap"]), agent_id="claude",
-           _occurred_at="2026-10-01T00:00:00Z")
+           _occurred_at=f"{D1}T00:00:00Z")
     record(conn, checkpoint("b", "mac", task="Build the macOS installer",
                             pending=["Ship installer"]), agent_id="codex",
-           _occurred_at="2026-10-02T00:00:00Z")
+           _occurred_at=f"{D2}T00:00:00Z")
     work = handoff.open_work(cfg, path, project="varyz", task="finish the sitemap")
     assert [(t["conversation_id"], t["match"]) for t in work["threads"]] == [
         ("seo", "topic"), ("mac", "recent")]
@@ -241,7 +245,7 @@ def test_cloud_outage_falls_back_to_its_last_answer_and_says_so(setup, monkeypat
     assert work["cloud"] == "unavailable" and work["source"] == "local"
     handoff._write_cache(cfg, "varyz", [
         {"conversation_id": "elsewhere", "task": "Other computer", "status": "working",
-         "occurred_at": "2026-10-01T00:00:00Z", "pending": ["Step"]}])
+         "occurred_at": f"{D1}T00:00:00Z", "pending": ["Step"]}])
     work = handoff.open_work(cfg, path, project="varyz")
     assert work["cloud"] == "cached" and work["threads"][0]["task"] == "Other computer"
     assert "as Varyz Cloud last reported it" in handoff.render(work)
@@ -253,7 +257,7 @@ def test_a_thread_stopped_by_usage_says_so(setup):
     path, cfg, conn = setup
     cfg.connectors["ai_conversations"] = {"approved": True}
     record(conn, checkpoint("a", pending=["Stopped before finishing", MINED_QUALIFIER]),
-           agent_id="history:claude_code", _occurred_at="2026-10-01T00:00:00Z",
+           agent_id="history:claude_code", _occurred_at=f"{D1}T00:00:00Z",
            _evidence={"source_agent": "claude_code", "stopped": "usage_limit",
                       "approval_scope": approval_scope(cfg),
                       "privacy_scope": privacy_scope(cfg)})
@@ -281,13 +285,13 @@ def test_low_usage_labels_a_thread_whose_report_was_already_mined(setup):
     # The capture at 5% finds the chat unchanged since its stop-time capture, so
     # no new report is written: the label has to come from the signal.
     path, cfg, conn = setup
-    approved(cfg, conn, "a", "2026-10-01T12:00:00Z", ["Submit sitemap"])
+    approved(cfg, conn, "a", f"{D1}T12:00:00Z", ["Submit sitemap"])
     work = handoff.open_work(cfg, path, project="varyz", conversation_id="other")
     assert not work["threads"][0].get("stopped")
     assert handoff.signal(cfg.data_dir, project="Varyz", conversation_id="seo",
                           kind="usage_low", left=4.04, agent="claude_code",
-                          at=_seconds("2026-10-01T12:00:30Z"),
-                          resets_at=_seconds("2026-10-01T15:00:00Z"))
+                          at=_seconds(f"{D1}T12:00:30Z"),
+                          resets_at=_seconds(f"{D1}T15:00:00Z"))
     [thread] = handoff.open_work(cfg, path, project="varyz", conversation_id="other")["threads"]
     assert thread["stopped"] == "usage_low" and thread["usage_left"] == 4.0
     assert "its usage was nearly out, so it may have stopped mid-task (4% left)" in (
@@ -297,13 +301,13 @@ def test_low_usage_labels_a_thread_whose_report_was_already_mined(setup):
 def test_a_usage_signal_goes_stale_once_the_agent_works_on(setup):
     path, cfg, conn = setup
     handoff.signal(cfg.data_dir, project="varyz", conversation_id="seo", kind="usage_low",
-                   left=3, at=_seconds("2026-10-01T12:00:30Z"),
-                   resets_at=_seconds("2026-10-01T15:00:00Z"))
-    approved(cfg, conn, "after-reset", "2026-10-01T16:00:00Z", ["Deploy"])
+                   left=3, at=_seconds(f"{D1}T12:00:30Z"),
+                   resets_at=_seconds(f"{D1}T15:00:00Z"))
+    approved(cfg, conn, "after-reset", f"{D1}T16:00:00Z", ["Deploy"])
     [thread] = handoff.open_work(cfg, path, project="varyz")["threads"]
     assert not thread.get("stopped")
     handoff.signal(cfg.data_dir, project="varyz", conversation_id="seo", kind="usage_limit",
-                   at=_seconds("2026-10-01T15:30:00Z"))  # an old stop, re-mined
+                   at=_seconds(f"{D1}T15:30:00Z"))  # an old stop, re-mined
     [thread] = handoff.open_work(cfg, path, project="varyz")["threads"]
     assert not thread.get("stopped")
 
@@ -311,9 +315,9 @@ def test_a_usage_signal_goes_stale_once_the_agent_works_on(setup):
 def test_an_old_signal_never_replaces_a_newer_one(setup):
     _, cfg, _ = setup
     assert handoff.signal(cfg.data_dir, project="varyz", conversation_id="seo",
-                          kind="usage_low", left=4, at=_seconds("2026-10-02T00:00:00Z"))
+                          kind="usage_low", left=4, at=_seconds(f"{D2}T00:00:00Z"))
     assert not handoff.signal(cfg.data_dir, project="varyz", conversation_id="seo",
-                              kind="usage_limit", at=_seconds("2026-10-01T00:00:00Z"))
+                              kind="usage_limit", at=_seconds(f"{D1}T00:00:00Z"))
     assert handoff._signals(cfg.data_dir)["varyz\nseo"]["kind"] == "usage_low"
     assert not handoff.signal(cfg.data_dir, project="", conversation_id="seo",
                               kind="usage_low")
@@ -329,7 +333,7 @@ def test_signals_older_than_a_month_are_dropped(setup):
 
 def test_corrupt_runtime_files_do_not_break_hand_offs(setup):
     path, cfg, conn = setup
-    approved(cfg, conn, "a", "2026-10-01T12:00:00Z", ["Submit sitemap"])
+    approved(cfg, conn, "a", f"{D1}T12:00:00Z", ["Submit sitemap"])
     folder = cfg.data_dir / "runtime" / "handoff"
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in (("signals.json", "{not json"), ("claims.json", "[1, 2]")):

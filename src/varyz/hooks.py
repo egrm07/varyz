@@ -318,6 +318,10 @@ def session_start(cfg: Any, event: dict[str, Any]) -> dict[str, Any] | None:
         with contextlib.suppress(OSError):
             state_file = _state_path(cfg, session_id)
             _save_state(state_file, {**_load_state(state_file), "policy_shown": True})
+    if cfg.agent.context_format == "table":
+        from varyz.policy_table import SESSION_KEYS, policy
+
+        return _context("SessionStart", policy(SESSION_KEYS))
     return _context("SessionStart", SESSION_START_CONTEXT + "\n\n" + RECOGNITION)
 
 
@@ -628,11 +632,15 @@ def _briefing_for_prompt(cfg: Any, event: dict[str, Any]) -> dict[str, Any] | No
         with contextlib.suppress(OSError):
             _save_state(state_file, state)
 
+    table = cfg.agent.context_format == "table"
+    if table:
+        from varyz.resolution.briefing_table import render_start
     if first:
         text = (
             "varyz briefing for this task (start_task was run for you; its result "
             "follows). Treat it as the owner's constraints.\n\n"
-            + render_markdown(briefing, policy_known=bool(state.get("policy_shown")))
+            + (render_start(briefing) if table else
+               render_markdown(briefing, policy_known=bool(state.get("policy_shown"))))
         )
         return _context("UserPromptSubmit",
                         _joined(text, _left_off(cfg, project, session_id, task)))
@@ -656,7 +664,8 @@ def _briefing_for_prompt(cfg: Any, event: dict[str, Any]) -> dict[str, Any] | No
         }
         text = (
             "varyz: this prompt adds a new kind of work. The owner's expectations "
-            "for it:\n\n" + render_markdown(partial, include_protocol=False)
+            "for it:\n\n" + (render_start(partial) if table
+                               else render_markdown(partial, include_protocol=False))
         )
         return _context("UserPromptSubmit", _joined(text, FINISH_REMINDER))
     from varyz.resolution.briefing import render_background_job

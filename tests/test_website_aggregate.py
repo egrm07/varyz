@@ -69,6 +69,24 @@ def test_probes_never_enter_traffic_totals(counters):
     assert counters.summary(1, "probe")["requests"] == 1
 
 
+def test_owner_downloads_are_tallied_apart_from_visitor_downloads(counters):
+    click = {"kind": "download", "platform": "Windows", "asset": "VaryzSetup-0.1.5-windows-x64.exe"}
+    counters.record(click)
+    counters.record(click | {"owner": True})
+    counters.record(click | {"owner": True})
+    summary = counters.summary(1)
+    assert summary["downloads_30d"] == 1
+    assert summary["owner_downloads"] == {"VaryzSetup-0.1.5-windows-x64.exe": 2}
+    for bad in (click | {"owner": False}, click | {"owner": "yes"}, click | {"ip": "x"}):
+        with pytest.raises(ValueError):
+            counters.record(bad)
+    with closing(sqlite3.connect(counters.path)) as db:
+        assert [row[1] for row in db.execute("PRAGMA table_info(owner_downloads)")] == [
+            "asset",
+            "total",
+        ]
+
+
 def test_expired_rollups_are_removed(counters):
     old = (datetime.now(UTC).date() - timedelta(days=90)).isoformat()
     with closing(sqlite3.connect(counters.path)) as db, db:

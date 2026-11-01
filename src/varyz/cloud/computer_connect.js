@@ -78,10 +78,13 @@
         ...(payload ? {'Content-Type': 'application/json'} : {}),
       } : {},
       ...(payload ? {body: JSON.stringify(payload)} : {}),
-      signal: AbortSignal.timeout(30000),
+      // Older local versions still build previews synchronously.
+      signal: AbortSignal.timeout(route === '/preview' ? 120000 : 15000),
     }); value = await response.json();} catch (error) {
       if (attempt + 1 === attempts) {
-        throw new Error('Varyz on this computer is unavailable. Your setup choices are kept. Reconnect when it is running again.');
+        throw new Error(error.name === 'TimeoutError' || error.name === 'AbortError'
+          ? 'Varyz is taking longer to respond. Your choices are saved. Try reviewing again.'
+          : 'Your browser could not reach Varyz on this computer. Your choices are saved. Check the connection and try again.');
       }
       await new Promise(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
       continue;
@@ -93,6 +96,25 @@
     }
     return value;
     }
+  };
+  const previewProgress = result => {
+    const messages = {projects: 'Checking your selected projects', preferences: 'Checking general preferences',
+      history: 'Checking selected history', reports: 'Checking work reports'};
+    const count = result.total > 0 ? ` (${result.checked.toLocaleString()} of ${result.total.toLocaleString()})` : '';
+    el('computer-selection-status').textContent = (messages[result.phase] || 'Preparing your preview') + count + '. Nothing uploads yet.';
+  };
+  const waitForPreview = async result => {
+    const deadline = Date.now() + 600000;
+    while (result.state === 'preparing_preview' && Date.now() < deadline) {
+      previewProgress(result);
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      result = await request('GET', ticket);
+    }
+    if (result.state === 'preview_ready' && result.preview) return result.preview;
+    if (result.approval) return result; // Compatible with earlier local versions.
+    throw new Error(result.state === 'preparing_preview'
+      ? 'Your preview is still being prepared. Your choices are saved. Try reviewing again to check progress.'
+      : 'The preview could not finish. Your choices are saved. Try reviewing again.');
   };
   const chooseProjects = async (allowLegacyCompletion = false) => {
     if (!projectStep) return;
@@ -191,12 +213,17 @@
     el('computer-preview-button').addEventListener('click', async () => {
       const previewButton = el('computer-preview-button');
       previewButton.disabled = true; reviewStep.hidden = true; approval = '';
-      el('computer-selection-status').textContent = 'Preparing your preview…';
+      previewButton.setAttribute('aria-busy', 'true');
+      previewButton.textContent = 'Preparing preview';
+      const choices = projectStep.querySelector('fieldset');
+      if (choices) choices.disabled = true;
+      el('computer-selection-status').textContent = 'Preparing your preview. Nothing uploads yet.';
       try {
         const projects = [...el('computer-projects').querySelectorAll('input:checked')].map(i => i.value);
-        const preview = await request('POST', ticket, '/preview', {selection: 'projects', projects,
+        const preview = await waitForPreview(await request('POST', ticket, '/preview', {selection: 'projects', projects, background: true,
+          request_id: Date.now().toString(36) + Math.random().toString(36).slice(2),
           all_projects: false, history_projects: projects.filter(p => availableHistory.includes(p)),
-          report_projects: projects.filter(p => availableReports.includes(p))});
+          report_projects: projects.filter(p => availableReports.includes(p))}));
         approval = preview.approval;
         const uploads = preview.uploads + (preview.history_uploads || 0) + (preview.report_uploads || 0);
         const deletions = preview.deletions + (preview.history_deletions || 0) + (preview.report_deletions || 0);
@@ -222,7 +249,12 @@
       } catch (error) {
         if (error.needsReconnect) retry(error.message);
         el('computer-selection-status').textContent = error.message;
-      } finally {previewButton.disabled = false;}
+      } finally {
+        previewButton.disabled = false;
+        previewButton.setAttribute('aria-busy', 'false');
+        previewButton.textContent = 'Review what will sync';
+        if (choices) choices.disabled = false;
+      }
     });
     el('computer-back-button').addEventListener('click', () => {
       approval = ''; reviewStep.hidden = true; projectStep.hidden = false;
@@ -234,6 +266,7 @@
       if (!approval) return;
       const finishButton = el('computer-finish-button'), back = el('computer-back-button');
       finishButton.disabled = true; back.disabled = true;
+      finishButton.setAttribute('aria-busy', 'true');
       const approved = approval; approval = '';
       el('computer-finish-status').textContent = 'Syncing your preferences and checking the connection…';
       try {
@@ -264,7 +297,7 @@
         if (error.needsReconnect) retry(error.message);
         el('computer-finish-status').textContent = error.message;
         back.textContent = 'Review again';
-      } finally {back.disabled = false;}
+      } finally {back.disabled = false; finishButton.setAttribute('aria-busy', 'false');}
     });
   }
   const retry = (message, {help = true, action = 'Try connecting again', switchAccount = false} = {}) => {
@@ -328,7 +361,12 @@
         await chooseProjects(true);
         return;
       }
-      if (['preview_ready', 'interrupted', 'stale', 'sync_failed', 'conflict', 'verification_failed'].includes(result.state)) {
+      if (result.state === 'preparing_preview') {
+        status.textContent = 'Your preview is still being prepared. Checking progress…';
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        continue;
+      }
+      if (['preview_ready', 'preview_failed', 'interrupted', 'stale', 'sync_failed', 'conflict', 'verification_failed'].includes(result.state)) {
         keepAlive();
         await chooseProjects();
         el('computer-selection-status').textContent = 'Your computer is still connected. Review a fresh preview to continue.';

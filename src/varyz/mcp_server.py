@@ -48,6 +48,7 @@ from varyz.coordination import ROUTE_DESCRIPTION, ROUTE_SCHEMA, WORKFLOW_TOOLS
 from varyz.db.connection import open_db
 from varyz.domain import new_id, utc_now
 from varyz.personal_model import compiler_is_shipped
+from varyz.policy_table import read_format
 from varyz.privacy.secrets_scan import redact_tree
 from varyz.resolution.away import AWAY_POLICY, RECOGNITION
 from varyz.resolution.memory_policy import MEMORY_POLICY
@@ -4225,6 +4226,23 @@ def _content(value: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _tool_content(server: VaryzServer, name: str, value: dict[str, Any]) -> dict[str, Any]:
+    """`_content`, except start_task and finish_check in table mode.
+
+    There they go as text tables alone (`varyz.resolution.briefing_table`): a
+    client that finds `structuredContent` shows the agent that JSON instead,
+    which is the size table mode is there to save. No tool declares an output
+    schema, so leaving it out is within the protocol.
+    """
+    if (name not in {"start_task", "finish_check"} or "error" in value
+            or server.cfg.agent.context_format != "table"):
+        return _content(value)
+    from varyz.resolution.briefing_table import render_finish, render_start
+
+    text = render_start(value) if name == "start_task" else render_finish(value)
+    return {"content": [{"type": "text", "text": text}], "isError": False}
+
+
 def _error_content(message: str) -> dict[str, Any]:
     return {
         "content": [{"type": "text", "text": message}],
@@ -4249,6 +4267,11 @@ def _instructions(server: VaryzServer) -> str:
 
     config_file = find_config_file(server.config_path)
     style = read_style(config_file)
+    if read_format(config_file) == "table":
+        from varyz.policy_table import PROMOTION_ROW, policy
+
+        return (policy(extra=(PROMOTION_ROW,) if server._promotion_available() else ())
+                + "\n\n" + instruction(style))
     notices = (
         "\n\nWhen local and hosted Varyz are both connected, prefer a working authorized "
         "local connection. Use route_task on both surfaces with the same project and "
@@ -4360,7 +4383,7 @@ def handle(server: VaryzServer, message: dict[str, Any]) -> dict[str, Any] | Non
         if not isinstance(arguments, dict):
             return _error(request_id, -32602, "Invalid params: arguments must be an object")
         try:
-            return _result(request_id, _content(server.call(name, arguments)))
+            return _result(request_id, _tool_content(server, name, server.call(name, arguments)))
         except KeyError:
             return _error(request_id, -32602, f"Unknown tool: {name}")
         except ValueError as exc:

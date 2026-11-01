@@ -106,11 +106,12 @@ off. Server revocation blocks stale uploaders until a new explicit approval.
 OAuth codes and refreshes retain their scopes. Citation URLs require account
 access and are never public shares.
 
-Each account is bounded to a conservative 100 MiB storage budget, 10,000 record
-identities including tombstones, 20,000 chunks and 100,000 count-only audit events.
+Each account is bounded to a 200 MiB storage budget (raised from 100 MiB on 2026-10-29), 10,000
+records, 50,000 record identities including tombstones, 20,000 chunks and 100,000 count-only
+audit events. Tombstones stopped counting toward the 10,000 on 2026-10-29.
 Updates replace active content and postings, with version checks and idempotent
-acknowledgements. The first synced version and four most recent earlier versions
-are retained, encrypted and charged to the account budget. Account export includes
+acknowledgements. The first synced version and the most recent earlier version
+are retained (four recent ones until 2026-10-29), encrypted and charged to the account budget. Account export includes
 current sources and retained revisions, even when paused or unsubscribed. The budget estimates index/encryption overhead rather than JSON
 vector text. It is not an exact physical disk allocation. Deletion removes active
 content, retained revisions and search indices; tombstones keep version synchronization reliable.
@@ -154,7 +155,7 @@ The local vault also holds older/unindexed files; these are outside this snapsho
 
 The deployed server has 2 CPU / 4 GB RAM / 40 GB disk and 30.70 GB free after
 deployment. The account admission cap stays 100, but a separate conservative
-4 GiB archive budget permits approximately 40 accounts at 100 MiB each, or 81 at
+4 GiB archive budget permits approximately 20 accounts at 200 MiB each, or 40 at 100 MiB, or 81 at
 50 MiB. These are storage bounds, not concurrent-user capacity promises.
 
 Recovery now stages on disk, hashes/transfers as streams, encrypts snapshots and

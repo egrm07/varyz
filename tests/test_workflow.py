@@ -57,7 +57,9 @@ def _config(tmp_path: Path) -> Path:
     path = tmp_path / "config.toml"
     path.write_text(
         f'[storage]\ndata_dir = "{(tmp_path / "data").as_posix()}"\n'
-        "[resolution]\nautostart = false\n",
+        "[resolution]\nautostart = false\n"
+        # The hook tests run as processes, which the conftest fixture cannot reach.
+        "[signals]\nmemory_test = false\n",
         encoding="utf-8",
     )
     return path

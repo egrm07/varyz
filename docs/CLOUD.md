@@ -5,16 +5,19 @@
 Cloud costs USD 12/month or USD 108/year and shares with two people across projects.
 Expert (Varyz Expertise) costs USD 29/month or USD 290/year, removes the
 account-wide sharing limit, and offers monthly client subscriptions for selected project
-preferences. Clients receive Cloud with their plan. The expert keeps 80% of the net
-after tax, refunds and lost disputes; Varyz covers processing fees from its 20%.
+preferences, at a monthly price the expert sets from USD 9 to USD 1,000,000. A client
+plan does not include Cloud, so a client who also pays for Cloud keeps both plans.
+The expert keeps 80% of what Paddle pays Varyz for each
+payment (after tax and Paddle's fee), less refunds and lost chargebacks; Varyz keeps 20%.
 
-Cloud and Expertise bill through Paddle. Client plans bill through Stripe (2026-10-22):
-Varyz sells them with Stripe Tax, signed Stripe events at `/api/billing/stripe` control
-access and earnings, and experts are paid by automatic Connect transfers to their
-Express accounts after the 30-day hold. `/expert` manages the payout account, offers
-and earnings; `/client/{token}` binds checkout to the invited email. Lapsed experts
-keep client management and clients keep their own paid access. Purchases stay closed
-until the Paddle prices and Stripe keys are configured. See [Varyz Expertise](https://varyzai.com/expertise).
+Cloud, Expertise and client plans all bill through Paddle (client plans moved back from
+Stripe on 2026-10-29). Varyz sells each client plan as a non-catalog Paddle price under
+one client plan product; the signed webhook at `/api/billing/webhook` controls access
+and earnings. The owner pays experts by hand from `/admin` after the 30-day hold and
+monthly cutoff. `/expertise` manages payout details, offers and earnings;
+`/client/{token}` binds checkout to the invited email. Lapsed experts keep client
+management and clients keep their own paid access. Purchases stay closed until the
+Paddle prices and the client plan product are configured. See [Varyz Expertise](https://varyzai.com/expertise).
 
 ## Access expiry (2026-10-16)
 
@@ -305,11 +308,12 @@ Public companion downloads and native connector availability remain launch gates
 
 ### Choose projects, approve and finish — 2026-10-04
 
-The browser shortcut continues in the same card. **Choose your projects** shows
-project names and preference counts, with general preferences always included.
-Nothing is preselected on a first setup. An explicit **All projects, including
-future ones** option expands the scope; leaving projects unchecked selects only
-general preferences. Completed steps collapse as the next one appears.
+The browser shortcut continues in the same card. **Choose projects** shows names,
+source locations and conversation counts, with general preferences always included.
+Nothing is preselected on a first setup. Leaving projects unchecked selects only
+general preferences; **General context** separately selects history outside named
+projects. New projects stay local until selected. Completed steps collapse as the
+next one appears.
 
 **Review what will sync** shows upload/update and deletion counts, without rule
 text or technical commands. This preview changes no saved selection and sends
@@ -319,12 +323,24 @@ the current journal and projected records; changes require a new preview before
 sync is enabled. Selection is saved under the existing sync lock, avoiding a gap
 where autosync could send a draft selection before approval.
 
+Preview responsiveness, 2026-10-30: current browsers request background preparation
+and poll the existing authenticated status endpoint for the stage and history record
+counts. The bridge releases its session lock while preparing, so heartbeats remain
+responsive. Retried requests reuse the same preview job; another review click gets a
+fresh request ID and approval. Restarted jobs require a fresh preview, never an upload.
+The review button shows an animated spinner, honors reduced motion, and remains in
+reach when scrolling long project lists. Timeout and browser connection errors retain
+the choices and offer review again instead of claiming that local Varyz stopped.
+Older helpers can still return synchronous previews. Archive checks scan each source
+text once per validation; chunks must still match exact source passages, and every
+credential, sensitivity and prohibited-data check remains enforced.
+
 The existing versioned sync runs, then hosted retrieval checks a selected rule,
 answer or workflow. Empty selections say no confirmed preferences exist yet.
 Successful sync with failed verification is reported separately; conflicts stop
-for review, and the flow never chooses a version automatically. Existing synced
-scope selections remain locked in the picker, preserving the CLI's scope-change
-guard. **View your preferences** refreshes the Cloud account page after completion.
+for review, and the flow never chooses a version automatically. Existing project
+selections can be changed; the preview includes resulting Cloud deletions while
+local records stay intact. **Open your projects** opens the dashboard after completion.
 Actual AI use is still checked in a fresh AI task; no phone connection is inferred.
 
 Implementation: `cloud/guided.py` creates local previews; `/cloud/computer/choices`,

@@ -135,7 +135,11 @@ Shared rule packs (2026-10-26): `cloud/pack_words.py` reads how a task asks for 
 ("use egr's design pack", several senders, "all my packs", refusals) with words only.
 Cloud uses it to choose the packs a briefing carries; the local `cloud/shared_packs.py`
 uses it on the copies saved in the data folder's `shared-packs/` when Cloud cannot
-answer. Saved packs never enter the owner's archive.
+answer. Saved packs never enter the owner's archive. Cloud's answers to the local
+Varyz carry `received_ids`, every pack the person may use, and a refused person gets
+an empty list instead of an error; the local Varyz deletes saved packs missing from
+it, client-plan packs after their `paid_until` even offline, and every saved pack on
+`varyz cloud disconnect` (2026-11-01).
 
 Away mode (2026-09-27): `resolution/away.py` holds durable mode state and return
 reviews (migration `0042`). MCP's `away` and the local `varyz away` command share it.
@@ -502,21 +506,22 @@ Rules enter the ledger three ways:
   `rules/headless_reader.json` and spawns `varyz rules read` detached. `supervise`
   holds `headless_reader.lock`, reads each runner's plan usage (Claude
   `api/oauth/usage`, Codex `wham/usage` or its newest rollout; tokens from the CLIs'
-  files, never refreshed or logged) and runs the one with most headroom above the
-  gate: `large_reading_min_left_*` for the full backlog, `small_reading_min_left_*`
-  for live reading; unknown usage allows live reading only. `run_one` launches
+  files, never refreshed or logged) and runs the one with the most left. Usage only
+  ranks runners: `usage.gates` returns zero thresholds and the legacy
+  `*_reading_min_left_*` settings are ignored, so low or unknown usage never blocks
+  or stops a reading. `run_one` launches
   `claude -p --model <reader_claude_model>` or the native `codex exec` (newest
   usable luna slug from `models_cache.json`) with a strict MCP config exposing only
   `profile_reading_task` and `submit_profile_reading`, `VARYZ_HEADLESS_READER` set
   (hooks skip it) and no transcript. It polls usage every `reader_usage_poll_seconds`
-  and reads the stream's `rate_limit_event`s. On a breach, unknown usage beyond the
-  grace, `reader_max_minutes`, `PAUSED` or `rules read --stop` it sets `stop_run` (the
-  next `profile_reading_task` answers `stopped`), then kills the process tree. Turns
-  are marked read only on submit, so nothing is lost. A blocked reading records
-  `resume_after` (the latest reset among the blocking windows); the daemon's
-  `ResumeWatcher` and the next hook restart it then. `headless_reader.log.jsonl` is
-  the append-only run log. `rule_reader.UsageGuard` gives `varyz rules mine` the large
-  gate when its cloud model spends a Claude or ChatGPT sign-in.
+  and reads the stream's `rate_limit_event`s, for the status only. On
+  `reader_max_minutes`, `PAUSED` or `rules read --stop` it sets `stop_run` (the next
+  `profile_reading_task` answers `stopped`), then kills the process tree. Turns are
+  marked read only on submit, so nothing is lost. A run the provider refused
+  (`provider_limited`) records `resume_after` (the latest reset among the spent
+  windows); the daemon's `ResumeWatcher` and the next hook restart it then.
+  `headless_reader.log.jsonl` is the append-only run log. `rule_reader.UsageGuard` is
+  kept for older callers and passes every call through.
 - **Quiet reading** (`profile_reader._full_offer`, `live_offer`). Every job's `do`
   tells the agent not to mention it or relay the subagent's result. A major full
   reading (no state yet, or `MAJOR_READING_TURNS` = 300 unread) instead carries
@@ -725,8 +730,14 @@ sequence, and ciphertext length. The alpha implements no remote transport or enc
 `doctor.py` (2026-10-03) reads operational metadata and checks the archive,
 resolution daemon, registered client credentials, hooks, sync outcomes, autosync
 heartbeat and reader outcomes. Token validation queries hashes and capabilities
-without updating last-use timestamps. The CLI performs an archive integrity check;
-session probes omit that scan and classifier probes. Session hooks and MCP calls
+without updating last-use timestamps. The archive integrity scan (`PRAGMA
+quick_check`) is never run inline: it took about five minutes on a 2.7 GB archive and
+agents timed out waiting for it (2026-10-28). The CLI starts it as a hidden,
+below-normal-priority `python -m varyz.doctor scan` when the last result in
+`data/runtime/doctor/integrity.json` is missing or older than a day, and shows that
+last result; a file lock keeps it to one scan at a time. `--full` waits for a fresh
+scan. Session probes read the last result but never start a scan, and omit classifier
+probes. A damaged archive is owner action, never a repair job. Session hooks and MCP calls
 attach brief failure notices with per-session throttling (60 seconds) and
 deduplication. Runtime notice state stores only check names and timestamps.
 Hook errors remain fail-open; a failed briefing can still carry a health note.
@@ -848,10 +859,10 @@ again. Where `osacompile` or `codesign` is missing, the agent runs Python as bef
 
 ## Updates
 
-`varyz.update` keeps a git checkout on the latest commit of the branch it tracks.
-`[update] mode` is `off` by default: a check fetches from the branch's remote, the one
-network call Varyz would otherwise make on its own. With `notify` or `auto`, the first
-MCP tool call or CLI read command of each local day starts a detached
+`varyz.update` keeps Varyz on its latest version. `[update] mode` is `notify` by
+default (since 2026-10-26; it was `off` before): the check runs and the agent says what
+it found, but nothing changes until the owner asks. `auto` also applies it, and `off`
+makes no check. With `notify` or `auto`, the first MCP tool call or CLI read command of each local day starts a detached
 `python -m varyz.update`; the day is marked before the launch, so one day never starts
 two checks.
 
@@ -869,7 +880,8 @@ without opening the archive, or `git reset --keep` returns the checkout to the c
 it came from.
 
 The running autosync daemon sees its source fingerprint change and restarts on the new
-code; MCP servers pick it up with the agent's next session. State is in
+code; open MCP servers restart onto it between two requests (see "Updating under open
+agents" below). State is in
 `data/autosync/update.json`, every attempt is appended to `updates.jsonl`, and
 `UPDATE_PAUSED` (`varyz update pause`) or the autosync `PAUSED` switch stops it.
 
@@ -880,8 +892,74 @@ files the wheel ships (honouring `source-exclude`) are compared with the install
 package, after the folder is fast-forwarded as above when it is a git clone. An
 automatic check never installs a folder with uncommitted changes. The update is
 `uv tool upgrade varyzai --reinstall`, which keeps extras such as the DirectML build.
-The new install must pass the same import check. On Windows an automatic reinstall
-waits for `varyz update apply`.
+The new install must pass the same import check. On Windows the reinstall is handed to
+the update worker (below), automatic or not; without a base Python to run it, an
+automatic reinstall waits for `varyz update apply`.
+
+A copy from the release installers (its receipt names a `.whl`) is never sent to a
+package index. The check reads GitHub's latest release
+(`api.github.com/repos/egrm07/varyz/releases/latest`); a draft, a pre-release or a tag
+that is not a plain version counts as failed, and an equal or older one as up to date.
+`varyz update apply` picks this computer's installer from the release assets
+(`VaryzSetup-<v>-windows-x64.exe`, `VaryzSetup-<v>-macos-<arch>.pkg`), refuses a link
+outside the repository's release downloads, streams it to
+`data/autosync/installers/` (512 MB cap, 2 GB free required), keeps it only when its
+SHA-256 matches the release's `SHA256SUMS.txt` and removes older installers. On Windows
+the update worker runs it with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` (the
+`[Run]` entries are `skipifsilent`, and it installs per user without elevation). On a
+Mac it is opened, with the result `opened`: the `.pkg` asks for an administrator and
+does the upgrade with its own backups once the agents are closed. An automatic check,
+even in `auto`, never downloads or opens anything; it only reports `available`.
+
+### Updating under open agents
+
+Every open agent runs a Varyz MCP server, and on Windows a loaded file cannot be
+replaced. Two files in `data/autosync/` let an install go in under them:
+
+| File | Meaning |
+|---|---|
+| `UPDATING` | An install is in progress. It counts only while touched in the last 120 s; the holder touches it every 5 s, so a crashed install stops pausing anything after two minutes. |
+| `INSTALLED` | A token that changes with every installed update. A server that started under another token restarts. |
+
+On Windows, `varyz update apply` prepares the update (for an installer copy, the
+checked download), copies `update_worker.py` and `background.py` to
+`data/autosync/update-worker/`, writes `job.json`, marks `UPDATING` and starts the base
+Python of the tool environment (from `pyvenv.cfg`, so nothing inside the environment is
+held) on the copy, outside the caller's job object where Windows allows. It returns
+`started`. The worker:
+
+1. Waits for the hooks and the `varyz` command that started it to end, and stops the
+   other processes of this installation (daemon, learning, watchdog child).
+2. Waits for the MCP servers to end. Each one, started by a launcher that can restart it
+   (`VARYZ_MCP_RELAY=1`), writes `{"jsonrpc":"2.0","method":"notifications/varyz/restart"}`
+   between two requests once `UPDATING` appears, answers what it already read and exits.
+   A server whose launcher's `.launch` has only three lines predates this; the worker
+   then changes nothing and records `waiting` (those sessions need one restart). A
+   request still running after 120 s also leaves it `waiting`.
+3. Checkpoints the archive's write-ahead log (the release upgrade refuses an archive
+   with `-wal`/`-shm` files) and runs `uv tool upgrade varyzai --reinstall` or the
+   silent installer, stopping any Varyz process that starts meanwhile, for up to 15
+   minutes.
+4. Runs `python -m varyz.update --finish job.json` in the new environment: the import
+   check, the `INSTALLED` token (before `UPDATING` goes, so new servers are already
+   current), the result with trigger `background`, removing `UPDATING`, refreshing the
+   connections and restarting the daemon and watchdog. When the new Varyz cannot run
+   that, the worker records the failure itself.
+
+The Windows launcher (`windows_hook.SOURCE`) keeps the agent's stdio open throughout.
+Its `.launch` file has a fourth line, the path of `UPDATING`. Hooks return at once
+while it is fresh; the watchdog waits. For the MCP server it forwards the agent's
+requests a line at a time, hides the restart line, holds requests while no server is
+running, waits for `UPDATING` to go and starts a new server on the new install. The
+server keeps no state from the handshake, so it is not repeated. The `user-prompt`
+hook tells the agent once how the background install ended.
+
+Elsewhere files can be replaced under a running process, so the install stays in the
+`varyz update apply` process, holding `UPDATING` and then writing `INSTALLED`. Before
+each request an MCP server waits while `UPDATING` is fresh, and when `INSTALLED` has
+changed it `exec`s a fresh `python -m varyz mcp` on the same stdin and stdout, passing
+what it has read and not answered in `VARYZ_MCP_PENDING`. A Mac installer copy still
+needs its agents closed, since the `.pkg` is run by the owner.
 
 After any applied update, the new code rewrites what `varyz connect` installed for every
 client whose MCP entry starts this Varyz against this archive: the routing and away
@@ -918,7 +996,7 @@ backlog. Client-generated prompts (task notifications) and `briefing_hooks = fal
 get no news, and the hooks-paused switch silences it with everything else.
 
 The same hook passes on an update an automatic check found (`[update] mode = "notify"`,
-or `auto` waiting for `varyz update apply`), once per target version
+the default, a new release for an installer copy, or `auto` waiting for `varyz update apply`), once per target version
 (`data/autosync/announced.json`); before this, `notify` only wrote `update.json`, which
 nobody read. A check the owner ran by hand is not repeated, and `varyz news off` does
 not silence it: `[update] mode` does.
@@ -934,7 +1012,8 @@ summary the client would cut.
 - default bind is `127.0.0.1`; non-loopback requires stronger configured auth;
 - no runtime path requires an API key or network access; Varyz makes two calls on its
   own: the hourly news check (on by default, `varyz news off`), which sends nothing but
-  the request, and the update check, off unless `[update] mode` turns it on;
+  the request, and the daily update check (on by default, `[update] mode = "off"`),
+  which fetches from git or reads GitHub's latest release and sends nothing else;
 - tests use synthetic fixtures and never touch real config or source archives;
 - the notifier protocol cannot carry question text;
 - capability ceilings are enforced after retrieval;
