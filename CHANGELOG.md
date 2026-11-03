@@ -9,6 +9,21 @@ All notable changes to Varyz are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-11-03
+
+### Fixed
+
+- **Removing Varyz on a Mac works while your AI apps are open.** Varyz Uninstall
+  opens from the Finder, which gives it only the system folders on its path, so it
+  could not see the `varyz` command. It missed the agent connections that Claude Code,
+  Codex and other apps keep open, waited 20 seconds and then asked you to restart the
+  computer. `varyz uninstall` now finds this installation's commands in its own
+  folder and in uv's record of them, and stops every agent connection, learning run
+  and setup before the tool is removed.
+- **A local model server left by an earlier run is stopped too.** The local model
+  server can keep running after the run that started it. `varyz uninstall` now stops
+  it on every system and lists it as "local model server".
+
 ## [0.1.8] - 2026-11-01
 
 ### Fixed

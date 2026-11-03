@@ -5,10 +5,9 @@ messages with AI agent, files, calendar and code history into an archive on thei
 of their life from it, and lets a chosen agent use only the context approved for the question in
 front of it. Everything below follows from that.
 
-> **Draft — one thing is still unsettled:** the repository URL, and with it the clone command
-> below. The licence and the contribution terms are decided (AGPL-3.0-only with section 7 terms,
-> DCO, no CLA) but have not yet been through qualified legal review. Everything else here is how
-> the project actually works today.
+> The licence and the contribution terms are decided (AGPL-3.0-only with section 7 terms, DCO,
+> no CLA) but have not yet been through qualified legal review. Everything else here is how the
+> project actually works today.
 
 ## Before anything else: never contribute personal data
 
@@ -16,21 +15,21 @@ Not yours, not anyone's. No archive files, no database, no exported messages, no
 message text, no screenshot of a real Mirror, no `.env`, no token.
 
 Every test fixture in this repository is synthetic and must stay that way. If you cannot reproduce
-a bug without real content, open an issue describing the *shape* of the data — counts, kinds,
-ordering, encodings — and we will build a synthetic case together. This is the one rule where
+a bug without real content, open an issue describing the *shape* of the data (counts, kinds,
+ordering, encodings) and we will build a synthetic case together. This is the one rule where
 "I was only trying to help" is not a defence.
 
 ## Getting set up
 
 ```sh
-git clone <repository>
+git clone https://github.com/egrm07/varyz
 cd varyz
 uv sync
 uv run pytest -q
 ```
 
 Python **3.12 or newer**, and [uv](https://docs.astral.sh/uv/) for everything. Invoke Python
-through uv — `uv run python`, `uv run pytest` — rather than a bare interpreter.
+through uv (`uv run python`, `uv run pytest`) rather than a bare interpreter.
 
 You do not need API keys, a network connection, a GPU or a local model to develop Varyz or to run
 its tests. If you find something that does, that is a bug worth reporting on its own.
@@ -44,7 +43,7 @@ uv run pytest -q                       # offline, deterministic, no network
 uv run ruff check src tests scripts    # E, F, I, UP, B, SIM
 ```
 
-A maintainer pushing a release runs one gate more — the publication audit, which
+A maintainer pushing a release runs one gate more: the publication audit, which
 compares the repository against the owner's private archive. It cannot run in CI,
 because a runner has no archive: `uv run python scripts/audit_publication.py --gate`.
 
@@ -60,7 +59,7 @@ detail.
 
 - **Line length 100.** Ruff enforces it.
 - **Comments explain *why*, sparingly.** The code says what it does. A comment earns its place by
-  recording a decision — why this ordering, why this is fail-closed, why the obvious approach was
+  recording a decision: why this ordering, why this is fail-closed, why the obvious approach was
   wrong. Do not narrate.
 - **`pathlib`, explicit UTF-8 file IO, no Unix-only dependencies.** Varyz is developed on Windows
   and must run on Windows, macOS and Linux. If you touch file locking, process handling or paths,
@@ -100,7 +99,7 @@ however good the rest of it is.
 - One coherent change per pull request. Split refactors from behaviour.
 - Say what you changed, why, and what you ran. Paste the test and lint output.
 - Tests are expected. Bug fixes get a test that fails before the fix.
-- Say plainly what you did *not* do — a known gap named in the description is fine; one discovered
+- Say plainly what you did *not* do. A known gap named in the description is fine; one discovered
   later is not.
 - Do not weaken an existing test to make a new one pass. If a test is wrong, say so and fix it
   deliberately, in its own change.
@@ -110,7 +109,7 @@ however good the rest of it is.
 Varyz Core is published under **AGPL-3.0-only**, together with the two supplementary terms that
 section 7 of that licence permits: an attribution notice that must be preserved (§7(b)) and a
 withheld trademark grant on the project's names (§7(e)). Both are in
-[LICENSE.additional-terms](LICENSE.additional-terms), and the practical effect is small — one
+[LICENSE.additional-terms](LICENSE.additional-terms), and the practical effect is small: one
 line in your legal notices, and pick your own name for a fork. Protocol schemas and lightweight
 integration clients are intended to be **Apache-2.0** where broad compatibility requires it. All
 of this is pending qualified licence review, and this section is not final until that review
@@ -125,19 +124,19 @@ Signed-off-by: Your Name <your.email@example.com>
 ```
 
 That line means you wrote the patch, or have the right to submit it, and are contributing it under
-the project's licence — AGPL-3.0-only with the section 7 terms named above. Nothing more. You keep
+the project's licence: AGPL-3.0-only with the section 7 terms named above. Nothing more. You keep
 your copyright; nobody signs anything away.
 
 The deliberate consequence: because contributors have not granted the maintainers the right to
 relicense their work, Varyz cannot later be republished under proprietary terms without asking
-every contributor. That is intended. Varyz Pro will sell *operations* — inference Varyz pays for,
-credentials Varyz operates, integrations Varyz maintains — and never a private fork of this code,
+every contributor. That is intended. Varyz Pro will sell *operations* (inference Varyz pays for,
+credentials Varyz operates, integrations Varyz maintains) and never a private fork of this code,
 so nothing about this project's commercial model needs the code to stop being open.
 
 ## Reporting bugs and asking for features
 
 Open an issue. For a bug, include what you ran, what happened, what you expected, and your OS and
-Python version — with no personal content in it. For a feature, describe the situation you are in
+Python version, with no personal content in it. For a feature, describe the situation you are in
 rather than the implementation you have in mind; the situation is the part we cannot guess.
 
 Security vulnerabilities do not go in issues. See [SECURITY.md](SECURITY.md).

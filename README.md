@@ -1,8 +1,89 @@
-# Varyz
+<p align="center">
+  <a href="https://varyzai.com"><img src="docs/media/varyz-banner.png" alt="Varyz: stop repeating how you want things done." width="100%"></a>
+</p>
 
-**Stop repeating how you want things done.**
+<p align="center">
+  <a href="https://github.com/egrm07/varyz/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/egrm07/varyz?label=release&color=E8A23D"></a>
+  <a href="https://github.com/egrm07/varyz/actions/workflows/clean-machine.yml"><img alt="Clean machine checks" src="https://img.shields.io/github/actions/workflow/status/egrm07/varyz/clean-machine.yml?branch=main&label=clean%20machine"></a>
+  <a href="LICENSE"><img alt="Licence AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-3a3a3a"></a>
+  <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-3a3a3a">
+  <img alt="MCP server" src="https://img.shields.io/badge/MCP-server-3a3a3a">
+  <img alt="Python 3.12 or newer" src="https://img.shields.io/badge/python-3.12%2B-3a3a3a">
+</p>
+
+<p align="center">
+  <a href="https://varyzai.com/download"><b>Download</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://youtu.be/2RQTiWnFz_8"><b>Watch the film</b></a>
+  &nbsp;·&nbsp;
+  <a href="#how-it-works"><b>How it works</b></a>
+  &nbsp;·&nbsp;
+  <a href="#quickstart"><b>Quickstart</b></a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md"><b>What's new</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://varyzai.com"><b>varyzai.com</b></a>
+</p>
 
 You open Claude Code, Codex or any MCP agent and give it a task. Varyz briefs the agent on your preferences, learns from existing AI conversations, answers from what you already decided, and checks your definition of done before the agent reports back. Routine implementation choices stay with the agent. Necessary questions reach you together as short choices with quick answers. The goal is output you do not have to correct.
+
+## See it in 35 seconds
+
+<a href="https://youtu.be/2RQTiWnFz_8"><img src="docs/media/varyz-demo.gif" alt="Two new Claude Code chats get the same question. Without Varyz, Claude sees the code but not the plan. With Varyz, it knows SEO comes next, once you pick the base URL." width="100%"></a>
+
+Two new chats in Claude Code get the same question at the same moment. Last session
+you asked Claude to leave SEO until you pick a base URL. Without Varyz it sees the
+code, but not the plan. With Varyz it knows what comes next.
+[Watch the film with sound](https://youtu.be/2RQTiWnFz_8).
+
+## Without Varyz, and with it
+
+| Without Varyz | With Varyz |
+|---|---|
+| Every new chat starts from zero. You explain your stack, your standards and your plans again. | The agent is briefed before it starts: how you work, where this project is going and what you already decided. |
+| The agent guesses at choices that are yours to make, and you correct it afterwards. | It answers from what you told it before and asks only what it does not know, as short choices you answer together. |
+| "Done" means whatever the agent thinks it means. | It checks your definition of done (tests, lint, favicon, phone width, ...) before it reports back. |
+| What you taught one agent stays in that one chat. | Claude Code, Codex and Cursor share the same preferences, on every project. |
+
+## How it works
+
+1. **It learns from you.** Setup reads the past AI chats you choose and shows you
+   what it noticed. You keep a rule, reword it or drop it. Silence never becomes a
+   preference.
+2. **It briefs your agent.** When you give Claude Code, Codex or Cursor a task, the
+   agent gets your rules for that kind of work, this project's vision and the choices
+   it should ask you about instead of guessing.
+3. **It checks before "done".** Before the agent reports back, Varyz holds it to your
+   definition of done, item by item, so the work needs no correction.
+
+When you correct an agent, it offers to remember the correction, so the next agent
+already knows. The full loop is in [The workflow](#the-workflow).
+
+## Why it is different
+
+- **Local first, and free.** Your archive and its search models stay on your
+  computer. Local Varyz is open source, needs no account and nothing in it is
+  metered.
+- **Private by default.** Sensitive and unclassified excerpts are withheld from cloud
+  models and detected credentials are redacted. The More privacy mode reads your
+  chats with a local model instead. Varyz Cloud is optional and asks before anything
+  is shared.
+- **Works with the agents you already use.** One setup connects Claude Code, Codex and
+  Cursor, and any MCP client can use the same server.
+- **Keeps working while you are away.** Say "keep working while I'm away" and the
+  agent collects its questions for your return instead of stopping.
+- **Hands off before usage runs out.** When an agent nears its usage limit, Varyz
+  saves where it left off, so the next agent picks it up.
+- **Share your taste.** Turn rules into a pack anyone can use in a chat, or offer
+  them as a paid plan with [Varyz Expertise](https://varyzai.com/expertise).
+
+## New in 0.1.9
+
+Removing Varyz on a Mac now works in one go while Claude Code, Codex or another AI
+app is open, and a local model server left by an earlier run is stopped too. Every
+release is in the [changelog](CHANGELOG.md).
+
+If Varyz saves you a correction, a star helps other people find it.
 
 ## Quickstart
 
@@ -860,3 +941,14 @@ fresh review in the proposal; paraphrases and model answers are outside its cove
 Unknown topic/strength metadata remains visible. Packet differences and shorter text
 are diagnostics, not proof of better decisions. See `docs/RULE_SHADOW.md` for the
 sampling limits, evaluation gate and persistent-process refresh requirement.
+
+## Contributing and support
+
+Bug reports and ideas are welcome in [issues](https://github.com/egrm07/varyz/issues/new/choose).
+Please leave personal content out of them; [CONTRIBUTING.md](CONTRIBUTING.md) explains
+how to describe a problem without it. Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md). For business enquiries, email hello@varyzai.com.
+
+Varyz is free software under the [AGPL-3.0](LICENSE) with the
+[additional terms](LICENSE.additional-terms) in section 7. See [NOTICE](NOTICE).

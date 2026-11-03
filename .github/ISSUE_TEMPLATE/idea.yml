@@ -1,0 +1,19 @@
+name: An idea
+description: Something Varyz could do for you.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: The situation you are in
+      description: Describe what you were doing and what got in the way, rather than the solution you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead
+  - type: textarea
+    id: better
+    attributes:
+      label: What would be better

@@ -3,8 +3,9 @@
 Setup, learning and the daemons start windowless, detached processes. While
 any of them runs, Windows keeps the tool's files open and `uv tool uninstall`
 fails, so `varyz uninstall` stops them first. Only processes started from this
-installation (its environment or its command launchers) that run Varyz code
-are matched; the caller and its parents are never touched.
+installation (its environment or its command launchers) that run Varyz code,
+and the programs Varyz downloaded into the archive, are matched; the caller
+and its parents are never touched.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,14 +35,55 @@ class Found:
 
 
 def install_paths() -> tuple[Path, list[Path]]:
-    """This installation's environment and the command launchers that start it."""
+    """This installation's environment and the command launchers that start it.
+
+    The scripts beside this Python come first: agent clients are registered
+    with them, so on a Mac an MCP server runs as `<env>/bin/python
+    <env>/bin/varyz mcp`. PATH alone missed them whenever it lacked the uv
+    tool folder, which it always does for the Mac remover: an app opened from
+    the Finder gets only the system folders. Those servers kept running and
+    the remover gave up.
+    """
     environment = Path(sys.prefix).resolve()
-    launchers = []
-    for name in ("varyz", "varyz-acquisition"):
-        found = shutil.which(name)
-        if found:
-            launchers.append(Path(found).resolve())
+    names = ("varyz", "varyz-acquisition")
+    suffix = ".exe" if os.name == "nt" else ""
+    candidates = [Path(sys.executable).with_name(name + suffix) for name in names]
+    candidates += [Path(found) for name in names if (found := shutil.which(name))]
+    candidates += _receipt_launchers(environment)
+    launchers: list[Path] = []
+    for path in candidates:
+        if not path.is_file():
+            continue
+        # A Mac or Linux process shows the path it was started by: the
+        # ~/.local/bin symlink as often as the script it leads to.
+        for spelling in (Path(os.path.abspath(path)), path.resolve()):
+            if spelling not in launchers:
+                launchers.append(spelling)
     return environment, launchers
+
+
+def _receipt_launchers(environment: Path) -> list[Path]:
+    """The commands uv made for this tool, as its receipt records them."""
+    try:
+        receipt = tomllib.loads((environment / "uv-receipt.toml").read_text(encoding="utf-8"))
+        entries = receipt["tool"]["entrypoints"]
+        return [Path(entry["install-path"]) for entry in entries if entry.get("install-path")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def archive_programs(data_dir: Path) -> list[Path]:
+    """The programs Varyz downloaded into this archive and runs in the background.
+
+    The local model server can outlive the run that started it (the next run
+    adopts it), and then nothing above it in a process tree leads to it.
+    """
+    root = data_dir / "runtime" / "llama.cpp"
+    name = "llama-server.exe" if os.name == "nt" else "llama-server"
+    try:
+        return sorted(path.resolve() for path in root.glob(f"*/{name}") if path.is_file())
+    except OSError:
+        return []
 
 
 def _listing() -> list[Found]:
@@ -153,6 +196,7 @@ def describe(process: Found) -> str:
     """A short name for the line uninstall prints: what it is, never its full command."""
     command = process.command
     for marker, label in (
+        ("llama-server", "local model server"),
         ("rules read", "preference learning"),
         ("local_reader", "local preference learning"),
         (" setup", "setup"),
@@ -168,4 +212,4 @@ def describe(process: Found) -> str:
     return f"Varyz process (pid {process.pid})"
 
 
-__all__ = ["Found", "describe", "find", "install_paths", "matches", "stop"]
+__all__ = ["Found", "archive_programs", "describe", "find", "install_paths", "matches", "stop"]

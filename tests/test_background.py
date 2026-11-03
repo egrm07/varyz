@@ -70,6 +70,53 @@ def test_lines_name_what_runs_not_its_command():
     assert background.describe(watchdog) == "Varyz service watchdog (pid 60)"
 
 
+def test_the_scripts_beside_this_python_are_found_without_path(tmp_path, monkeypatch):
+    """The Mac remover runs with only the system folders on PATH.
+
+    Agent clients start `<env>/bin/varyz mcp`, which macOS lists as
+    `<env>/bin/python <env>/bin/varyz mcp`: no `-m varyz` to go on, so only the
+    script's own path identifies it.
+    """
+    bin_dir = tmp_path / "varyzai" / ("Scripts" if os.name == "nt" else "bin")
+    bin_dir.mkdir(parents=True)
+    suffix = ".exe" if os.name == "nt" else ""
+    python, script = bin_dir / f"python{suffix}", bin_dir / f"varyz{suffix}"
+    python.write_text("", encoding="utf-8")
+    script.write_text("", encoding="utf-8")
+    # uv's own record of the command it put in ~/.local/bin.
+    linked = tmp_path / "bin" / f"varyz{suffix}"
+    linked.parent.mkdir()
+    linked.write_text("", encoding="utf-8")
+    (tmp_path / "varyzai" / "uv-receipt.toml").write_text(
+        f"[tool]\nentrypoints = [{{ name = \"varyz\", install-path = '{linked}' }}]\n",
+        encoding="utf-8")
+    monkeypatch.setattr(background.sys, "prefix", str(tmp_path / "varyzai"))
+    monkeypatch.setattr(background.sys, "executable", str(python))
+    monkeypatch.setattr(background.shutil, "which", lambda _name: None)
+
+    environment, launchers = background.install_paths()
+    server = Found(70, 1, f"{python} {script} mcp --config c.toml")
+    learning = Found(71, 1, f"/bin/sh {linked} rules read --kind full")
+
+    assert launchers == [script.resolve(), linked.resolve()]
+    assert [p.pid for p in background.find(
+        environment, launchers, listing=[server, learning], me=1)] == [70, 71]
+
+
+def test_a_model_server_left_by_an_earlier_run_is_stopped_too(tmp_path):
+    name = "llama-server.exe" if os.name == "nt" else "llama-server"
+    server = tmp_path / "runtime" / "llama.cpp" / "b10221-macos-arm64" / name
+    server.parent.mkdir(parents=True)
+    server.write_text("", encoding="utf-8")
+    programs = background.archive_programs(tmp_path)
+    orphan = Found(80, 1, f"{server.resolve()} --model m.gguf --port 41001")
+
+    assert programs == [server.resolve()]
+    assert background.find(ENV, [LAUNCHER, *programs], listing=[orphan], me=1) == [orphan]
+    assert background.describe(orphan) == "local model server (pid 80)"
+    assert background.archive_programs(tmp_path / "missing") == []
+
+
 def _patch(monkeypatch, stopped: list[list[int]]) -> None:
     monkeypatch.setattr(background, "install_paths", lambda: (ENV, [LAUNCHER]))
     monkeypatch.setattr(background, "_listing", _listing)

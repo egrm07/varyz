@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/egrm07/varyz/security/advisories/new
+    about: Report it privately. Never post security details in a public issue.
+  - name: Download Varyz
+    url: https://varyzai.com/download
+    about: Installers for Windows and macOS, with checksums.
+  - name: Business and company enquiries
+    url: mailto:hello@varyzai.com
+    about: Email hello@varyzai.com.

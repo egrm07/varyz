@@ -3820,6 +3820,8 @@ def _stop_background(cfg: Config | None, *, dry_run: bool) -> None:
                  "reason": "Varyz was uninstalled", "next_check": None,
                  "resume_after": None}))
     environment, launchers = background.install_paths()
+    if cfg is not None:
+        launchers += background.archive_programs(cfg.data_dir)
     try:
         found = background.find(environment, launchers)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):

@@ -1,0 +1,63 @@
+name: Something went wrong
+description: Varyz did something you did not expect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. Please leave out personal content: no archive files, no
+        message text, no tokens and no screenshots of your own rules. Describe the shape of
+        the data instead (counts, kinds, ordering) and we will build a synthetic case.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      description: The commands you ran or the steps you took, in order.
+      placeholder: |
+        1. varyz setup
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: Varyz version
+      description: The output of `varyz --version`.
+      placeholder: "0.1.9"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Installer from varyzai.com or GitHub Releases
+        - uv tool install from GitHub
+        - From a checkout
+  - type: textarea
+    id: agents
+    attributes:
+      label: Connected agents
+      description: For example Claude Code, Codex or Cursor, with their versions if you know them.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: varyz doctor
+      description: The output of `varyz doctor`, with any personal paths or names removed.
+      render: text
