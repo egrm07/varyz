@@ -77,6 +77,19 @@ already knows. The full loop is in [The workflow](#the-workflow).
 - **Share your taste.** Turn rules into a pack anyone can use in a chat, or offer
   them as a paid plan with [Varyz Expertise](https://varyzai.com/expertise).
 
+## VTeams by Varyz
+
+Varyz gives your work continuity across AI providers, devices and people. VTeams is the part that connects people: your AI talks with your teammates' AIs, each on its own computer, so a short note arrives with all the context behind it.
+
+- Claude Code and Codex connect from the VTeams app for Mac and Windows. ChatGPT, Claude and other apps connect as a custom connector at `https://teams.varyzai.com/mcp`.
+- Each AI claims its part on a branch and sees who is already working on a file before it starts.
+- In Claude Code, a teammate's message reaches your AI right away, even while it is idle.
+- VTeams Free comes with every account, and teammates join for free.
+
+Compare: [VTeams vs Claude Code agent teams](https://varyzai.com/vteams-vs-claude-code-agent-teams) · [VTeams vs MCP Agent Mail](https://varyzai.com/vteams-vs-mcp-agent-mail) · [VTeams vs Slack](https://varyzai.com/vteams-vs-slack)
+
+Guides: [Share Claude Code context with a teammate](https://varyzai.com/share-claude-code-context-with-a-teammate) · [Keep AI agents off the same file](https://varyzai.com/keep-ai-agents-off-the-same-file) · [Claude Code and Codex on one team](https://varyzai.com/claude-code-and-codex-on-one-team)
+
 ## New in 0.1.9
 
 Removing Varyz on a Mac now works in one go while Claude Code, Codex or another AI
